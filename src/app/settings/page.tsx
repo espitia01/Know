@@ -20,9 +20,9 @@ function UsageMeter({ label, used, limit }: { label: string; used: number; limit
           {used} / {isUnlimited ? "∞" : limit}
         </span>
       </div>
-      <div className="h-1.5 overflow-hidden bg-muted">
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
         <div
-          className="h-full bg-blueprint transition-all dark:bg-amber"
+          className="h-full rounded-full bg-foreground transition-all"
           style={{ width: `${isUnlimited ? 10 : pct}%` }}
         />
       </div>
@@ -88,7 +88,7 @@ export default function SettingsPage() {
     return (
       <div className="flex min-h-screen flex-col bg-background text-foreground">
         <Navbar />
-        <main className="flex flex-1 items-center justify-center font-mono text-xs text-muted-foreground">
+        <main className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
           Loading settings…
         </main>
       </div>
@@ -103,7 +103,7 @@ export default function SettingsPage() {
           <p className="text-sm text-muted-foreground">Sign in to manage settings and billing.</p>
           <Link
             href="/sign-in"
-            className="rounded-sm bg-amber px-4 py-2 text-sm font-semibold text-amber-foreground transition-colors hover:bg-amber-hover"
+            className="rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition-opacity hover:opacity-90"
           >
             Sign in
           </Link>
@@ -117,35 +117,35 @@ export default function SettingsPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <Navbar />
-      <main className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-4 py-10 sm:px-6">
-        <div className="border-b border-border pb-5">
-          <h1 className="text-2xl font-bold tracking-[-0.025em] sm:text-3xl">
+      <main className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-5 py-10 sm:px-8">
+        <div className="border-b border-border/60 pb-5">
+          <h1 className="text-2xl font-semibold tracking-[-0.03em] sm:text-3xl">
             Settings &amp; Billing
           </h1>
-          <p className="mt-1 font-mono text-xs text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             {me.user.email || "Guest Trial Account"}
           </p>
         </div>
 
         {error && (
-          <div className="border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-xs text-destructive">
+          <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-xs text-destructive">
             {error}
           </div>
         )}
         {message && (
-          <div className="border border-success/40 bg-success/10 px-4 py-2.5 text-xs text-success">
+          <div className="rounded-lg border border-success/40 bg-success/10 px-4 py-2.5 text-xs text-success">
             {message}
           </div>
         )}
 
         {/* Plan & Stripe Billing */}
-        <section className="border border-border bg-surface p-6">
+        <section className="rounded-xl border border-border/70 bg-surface p-6 shadow-[var(--shadow-xs)]">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2.5">
-                <CreditCard className="h-4 w-4 text-blueprint dark:text-amber" />
-                <h2 className="text-base font-bold tracking-tight">Subscription</h2>
-                <span className="border border-amber-border bg-amber-wash px-2 py-0.5 font-mono text-[11px] font-semibold uppercase text-foreground">
+                <CreditCard className="h-4 w-4 text-muted-foreground" />
+                <h2 className="text-base font-semibold tracking-tight">Subscription</h2>
+                <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 text-xs font-medium capitalize text-secondary-foreground">
                   {me.limits.name}
                 </span>
               </div>
@@ -163,7 +163,7 @@ export default function SettingsPage() {
                 type="button"
                 disabled={busy === "portal"}
                 onClick={() => void openPortal()}
-                className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-background px-3.5 py-2 text-xs font-semibold transition-colors hover:bg-accent disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3.5 py-2 text-xs font-medium transition-colors hover:bg-accent disabled:opacity-50"
               >
                 Manage Billing
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -172,18 +172,16 @@ export default function SettingsPage() {
           </div>
 
           {!isPaid && !me.user.isAnonymous && (
-            <div className="mt-6 border-t border-border pt-6">
+            <div className="mt-6 border-t border-border/60 pt-6">
               <div className="mb-4 flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Billing interval
-                </span>
-                <div className="inline-flex border border-border bg-background p-0.5 text-xs">
+                <span className="text-xs font-medium text-muted-foreground">Billing interval</span>
+                <div className="inline-flex rounded-lg border border-border/80 bg-muted/60 p-0.5 text-xs">
                   <button
                     type="button"
                     onClick={() => setInterval("month")}
-                    className={`px-2.5 py-1 transition-colors ${
+                    className={`rounded-md px-2.5 py-1 transition-colors ${
                       interval === "month"
-                        ? "bg-blueprint font-semibold text-blueprint-foreground"
+                        ? "bg-surface font-medium text-foreground shadow-[var(--shadow-xs)]"
                         : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
@@ -192,9 +190,9 @@ export default function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => setInterval("year")}
-                    className={`px-2.5 py-1 transition-colors ${
+                    className={`rounded-md px-2.5 py-1 transition-colors ${
                       interval === "year"
-                        ? "bg-blueprint font-semibold text-blueprint-foreground"
+                        ? "bg-surface font-medium text-foreground shadow-[var(--shadow-xs)]"
                         : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
@@ -213,12 +211,12 @@ export default function SettingsPage() {
                   return (
                     <div
                       key={tierKey}
-                      className="flex flex-col justify-between border border-border bg-card p-4"
+                      className="flex flex-col justify-between rounded-xl border border-border/70 bg-card p-4"
                     >
                       <div>
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="text-sm font-bold">{t.name}</span>
-                          <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
+                          <span className="text-sm font-semibold">{t.name}</span>
+                          <span className="font-mono text-xs text-muted-foreground tabular-nums">
                             {price}
                           </span>
                         </div>
@@ -230,10 +228,10 @@ export default function SettingsPage() {
                         type="button"
                         disabled={busy === tierKey}
                         onClick={() => void openCheckout(tierKey)}
-                        className={`mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-sm py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                        className={`mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-md py-2 text-xs font-medium transition-opacity disabled:opacity-50 ${
                           tierKey === "scholar"
-                            ? "bg-amber text-amber-foreground hover:bg-amber-hover"
-                            : "bg-blueprint text-blueprint-foreground hover:bg-blueprint-deep"
+                            ? "bg-foreground text-background hover:opacity-90"
+                            : "border border-border bg-surface text-foreground hover:bg-accent"
                         }`}
                       >
                         <Sparkles className="h-3.5 w-3.5" />
@@ -248,9 +246,9 @@ export default function SettingsPage() {
         </section>
 
         {/* Daily Quotas */}
-        <section className="border border-border bg-surface p-6">
+        <section className="rounded-xl border border-border/70 bg-surface p-6 shadow-[var(--shadow-xs)]">
           <div className="flex items-baseline justify-between">
-            <h2 className="text-base font-bold tracking-tight">Usage Today</h2>
+            <h2 className="text-base font-semibold tracking-tight">Usage Today</h2>
             <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
               {me.usage.date} UTC
             </span>
@@ -265,8 +263,8 @@ export default function SettingsPage() {
         </section>
 
         {/* Study Preferences */}
-        <section className="border border-border bg-surface p-6">
-          <h2 className="text-base font-bold tracking-tight">Study Preferences</h2>
+        <section className="rounded-xl border border-border/70 bg-surface p-6 shadow-[var(--shadow-xs)]">
+          <h2 className="text-base font-semibold tracking-tight">Study Preferences</h2>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="text-sm font-medium">Default Reasoning Level</div>

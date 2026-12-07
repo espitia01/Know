@@ -12,10 +12,10 @@ import {
   Copy,
   FileText,
   ListTree,
-  Loader2,
   Type,
 } from "lucide-react";
 import { Navbar } from "@/components/ui/Navbar";
+import { PaperLoadingScreen } from "@/components/paper/PaperLoadingScreen";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { apiFetch, apiStream, ClientApiError } from "@/lib/client/api";
@@ -262,16 +262,16 @@ export default function PaperWorkspacePage({
       <Navbar />
 
       {/* Workspace Toolbar */}
-      <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-4 text-xs">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-surface px-4 text-xs">
+        <div className="flex min-w-0 items-center gap-2">
           <Link
             href="/library"
-            className="inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2 py-1 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Library
           </Link>
-          <span className="truncate font-semibold text-foreground">
+          <span className="truncate font-medium text-foreground">
             {workspace?.paper.title || "Loading paper…"}
           </span>
         </div>
@@ -282,23 +282,23 @@ export default function PaperWorkspacePage({
               type="button"
               onClick={() => setShowOutline((v) => !v)}
               title="Toggle outline"
-              className={`inline-flex items-center gap-1 rounded-sm border px-2 py-1 font-medium transition-colors ${
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors ${
                 showOutline
-                  ? "border-blueprint bg-blueprint text-blueprint-foreground"
-                  : "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
+                  ? "border-border bg-secondary text-foreground"
+                  : "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground"
               }`}
             >
               <ListTree className="h-3.5 w-3.5" />
               <span className="hidden md:inline">Outline</span>
             </button>
 
-            <div className="inline-flex border border-border bg-background p-0.5">
+            <div className="inline-flex rounded-lg border border-border/80 bg-muted/60 p-0.5">
               <button
                 type="button"
                 onClick={() => setReaderMode("markdown")}
-                className={`inline-flex items-center gap-1 px-2.5 py-0.5 font-medium transition-colors ${
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 font-medium transition-colors ${
                   readerMode === "markdown"
-                    ? "bg-blueprint text-blueprint-foreground"
+                    ? "bg-surface text-foreground shadow-[var(--shadow-xs)]"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -308,9 +308,9 @@ export default function PaperWorkspacePage({
               <button
                 type="button"
                 onClick={() => setReaderMode("pdf")}
-                className={`inline-flex items-center gap-1 px-2.5 py-0.5 font-medium transition-colors ${
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 font-medium transition-colors ${
                   readerMode === "pdf"
-                    ? "bg-blueprint text-blueprint-foreground"
+                    ? "bg-surface text-foreground shadow-[var(--shadow-xs)]"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -320,9 +320,9 @@ export default function PaperWorkspacePage({
               <button
                 type="button"
                 onClick={() => setReaderMode("split")}
-                className={`hidden items-center gap-1 px-2.5 py-0.5 font-medium transition-colors lg:inline-flex ${
+                className={`hidden items-center gap-1 rounded-md px-2.5 py-0.5 font-medium transition-colors lg:inline-flex ${
                   readerMode === "split"
-                    ? "bg-blueprint text-blueprint-foreground"
+                    ? "bg-surface text-foreground shadow-[var(--shadow-xs)]"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -334,9 +334,9 @@ export default function PaperWorkspacePage({
             <button
               type="button"
               onClick={() => setFontFamily((f) => (f === "serif" ? "sans" : "serif"))}
-              title={fontFamily === "serif" ? "Switch to sans-serif reading face" : "Switch to STIX serif reading face"}
+              title={fontFamily === "serif" ? "Switch to sans-serif reading face" : "Switch to serif reading face"}
               aria-label="Toggle reading font"
-              className="inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className="inline-flex items-center gap-1 rounded-md border border-border/80 bg-surface px-2 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
               <Type className="h-3.5 w-3.5" />
             </button>
@@ -344,7 +344,7 @@ export default function PaperWorkspacePage({
             <button
               type="button"
               onClick={() => void copyBibtex()}
-              className="inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2.5 py-1 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className="inline-flex items-center gap-1 rounded-md border border-border/80 bg-surface px-2.5 py-1 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
               {copiedBibtex ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
               <span className="hidden sm:inline">{copiedBibtex ? "Copied" : "BibTeX"}</span>
@@ -362,49 +362,45 @@ export default function PaperWorkspacePage({
       {/* Main Content */}
       {loadError ? (
         <div className="flex flex-1 items-center justify-center p-6">
-          <div className="max-w-md border border-destructive/40 bg-destructive/10 p-6 text-center text-sm text-destructive">
+          <div className="max-w-md rounded-xl border border-destructive/40 bg-destructive/10 p-6 text-center text-sm text-destructive">
             <AlertCircle className="mx-auto mb-2 h-6 w-6" />
             {loadError}
           </div>
         </div>
       ) : status && status !== "ready" ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          {status === "failed" ? (
-            <>
-              <AlertCircle className="h-8 w-8 text-destructive" />
-              <h2 className="text-lg font-bold tracking-tight">OCR processing failed</h2>
-              <p className="max-w-md text-xs text-muted-foreground">
-                {liveStatus?.error || "Could not parse this PDF. Please try re-uploading."}
-              </p>
-            </>
-          ) : (
-            <>
-              <Loader2 className="h-8 w-8 animate-spin text-amber" />
-              <h2 className="text-lg font-bold tracking-tight">Preparing your paper…</h2>
-              <p className="font-mono text-xs text-muted-foreground">
-                {liveStatus?.statusMessage || "Running Datalab Marker OCR and indexing sections"}
-              </p>
-            </>
-          )}
-        </div>
+        status === "failed" ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+            <AlertCircle className="h-8 w-8 text-destructive" />
+            <h2 className="text-lg font-semibold tracking-tight">OCR processing failed</h2>
+            <p className="max-w-md text-xs text-muted-foreground">
+              {liveStatus?.error || "Could not parse this PDF. Please try re-uploading."}
+            </p>
+          </div>
+        ) : (
+          <PaperLoadingScreen
+            title="Preparing your paper"
+            subtitle={liveStatus?.statusMessage || "Running academic OCR and indexing sections…"}
+          />
+        )
       ) : !workspace?.ast ? (
-        <div className="flex flex-1 items-center justify-center font-mono text-xs text-muted-foreground">
-          Loading study workspace…
-        </div>
+        <PaperLoadingScreen
+          title="Opening paper"
+          subtitle="Loading manuscript and study tools…"
+        />
       ) : (
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          {/* Collapsible Section Outline with subtle optical drafting ticks */}
+          {/* Collapsible Section Outline */}
           {showOutline && (
             <nav
               aria-label="Paper outline"
-              className="drafting-ruler-light hidden w-60 shrink-0 overflow-y-auto border-r border-border bg-card py-4 pl-5 pr-3 lg:block"
+              className="hidden w-56 shrink-0 overflow-y-auto border-r border-border/60 bg-card/70 p-3 lg:block"
             >
-              <div className="mb-3 flex items-center justify-between border-b border-border pb-2 px-1">
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-                  Index
+              <div className="mb-2 flex items-center justify-between px-2 py-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Contents
                 </span>
                 <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                  {workspace.ast.sections.length} sec
+                  {workspace.ast.sections.length}
                 </span>
               </div>
               <ul className="space-y-0.5 text-xs">
@@ -421,15 +417,15 @@ export default function PaperWorkspacePage({
                             label: s.title,
                           })
                         }
-                        className={`w-full truncate rounded-sm px-2 py-1.5 text-left transition-colors ${
+                        className={`w-full truncate rounded-md px-2 py-1.5 text-left transition-colors ${
                           active
-                            ? "bg-amber-wash font-semibold text-foreground"
+                            ? "bg-secondary font-medium text-foreground"
                             : "text-muted-foreground hover:bg-accent hover:text-foreground"
                         }`}
                         style={{ paddingLeft: `${Math.min(3, s.level - 1) * 10 + 8}px` }}
                       >
                         {s.number && (
-                          <span className="mr-1.5 font-mono text-[11px] tabular-nums opacity-75">
+                          <span className="mr-1.5 font-mono text-[11px] tabular-nums opacity-70">
                             {s.number}
                           </span>
                         )}
@@ -443,7 +439,7 @@ export default function PaperWorkspacePage({
           )}
 
           {/* Reader Pane */}
-          <div className="flex min-w-0 flex-1 overflow-hidden bg-surface">
+          <div className="flex min-w-0 flex-1 overflow-hidden bg-background">
             {(readerMode === "markdown" || readerMode === "split") && (
               <div className="min-w-0 flex-1 overflow-y-auto">
                 <MarkdownReader

@@ -20,7 +20,7 @@ export function CapabilitySelector({ tier, value, onChange }: CapabilitySelector
     <div
       role="group"
       aria-label="Reasoning capability"
-      className="inline-flex items-center border border-border bg-background p-0.5 text-xs"
+      className="inline-flex items-center rounded-lg border border-border/80 bg-muted/60 p-0.5 text-xs"
     >
       {OPTIONS.map((opt) => {
         const allowed = isCapabilityAllowed(tier, opt.id);
@@ -32,9 +32,9 @@ export function CapabilitySelector({ tier, value, onChange }: CapabilitySelector
             disabled={!allowed}
             onClick={() => allowed && onChange(opt.id)}
             title={allowed ? `Use ${opt.label} reasoning` : `Upgrade plan to unlock ${opt.label}`}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 font-medium transition-colors ${
+            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition-colors ${
               active
-                ? "bg-blueprint text-blueprint-foreground"
+                ? "bg-surface text-foreground shadow-[var(--shadow-xs)]"
                 : allowed
                   ? "text-muted-foreground hover:text-foreground"
                   : "cursor-not-allowed text-muted-foreground/45"

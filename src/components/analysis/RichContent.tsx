@@ -31,9 +31,9 @@ export function RichContent({
 }: RichContentProps) {
   if (!blocks || blocks.length === 0) {
     return streaming ? (
-      <div className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
-        <span className="inline-block h-2 w-2 animate-pulse bg-amber" />
-        Resolving context…
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-foreground/70" />
+        Thinking…
       </div>
     ) : null;
   }
@@ -66,7 +66,7 @@ export function RichContent({
             return (
               <div
                 key={idx}
-                className="max-w-full overflow-x-auto border border-border bg-card px-3 py-2.5 text-center"
+                className="max-w-full overflow-x-auto rounded-lg border border-border/60 bg-muted/40 px-3 py-2 text-center"
                 dangerouslySetInnerHTML={{ __html: html }}
               />
             );
@@ -74,7 +74,7 @@ export function RichContent({
           return (
             <span
               key={idx}
-              className="inline-block bg-muted/60 px-1.5 py-0.5 align-middle"
+              className="inline-block rounded bg-muted/45 px-1.5 py-0.5 align-middle"
               dangerouslySetInnerHTML={{ __html: html }}
             />
           );
@@ -102,7 +102,7 @@ export function RichContent({
           return (
             <pre
               key={idx}
-              className="overflow-x-auto border border-border bg-muted/60 p-3 font-mono text-xs"
+              className="overflow-x-auto rounded-lg border border-border/60 bg-muted/60 p-3 font-mono text-xs"
             >
               <code>{block.code}</code>
             </pre>
@@ -113,7 +113,7 @@ export function RichContent({
           return (
             <blockquote
               key={idx}
-              className="border border-border bg-card/80 px-3.5 py-2.5 font-serif text-sm italic text-muted-foreground"
+              className="rounded-lg border border-border/60 bg-muted/35 px-3.5 py-2.5 font-serif text-sm italic text-muted-foreground"
             >
               {block.text}
             </blockquote>
@@ -124,10 +124,10 @@ export function RichContent({
           const variant = block.variant || "paper";
           const styles =
             variant === "background"
-              ? "border-blueprint/35 bg-secondary/70 text-foreground dark:border-amber-border dark:bg-secondary/50"
+              ? "border-background-note-border bg-background-note text-foreground"
               : variant === "warning"
-                ? "border-amber-border bg-amber-wash/70 text-foreground"
-                : "border-border bg-card text-foreground";
+                ? "border-highlight-border bg-highlight-wash text-foreground"
+                : "border-border/70 bg-secondary/50 text-foreground";
           const Icon =
             variant === "background"
               ? Compass
@@ -136,19 +136,19 @@ export function RichContent({
                 : BookOpen;
           const badge =
             variant === "background"
-              ? "Prerequisite derivation"
+              ? "Outside paper · Prerequisite"
               : variant === "warning"
                 ? "Caveat"
                 : "From the paper";
 
           return (
-            <div key={idx} className={`border p-3 text-xs ${styles}`}>
+            <div key={idx} className={`rounded-lg border p-3.5 text-xs ${styles}`}>
               <div className="mb-1.5 flex items-center gap-1.5 font-semibold">
                 <Icon className="h-3.5 w-3.5 shrink-0" />
                 <span>{block.title || badge}</span>
                 {variant === "background" && (
-                  <span className="ml-auto border border-blueprint/30 bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wider text-blueprint dark:border-amber-border dark:text-amber">
-                    Outside paper
+                  <span className="ml-auto rounded-full border border-background-note-border bg-surface/80 px-2 py-0.5 font-mono text-[11px] font-medium text-background-note-accent">
+                    Background
                   </span>
                 )}
               </div>
@@ -168,7 +168,7 @@ export function RichContent({
               key={idx}
               type="button"
               onClick={() => onNavigateCitation?.(ref)}
-              className="mr-1 inline-flex items-center border border-amber-border bg-amber-wash px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground transition-colors hover:bg-amber hover:text-amber-foreground"
+              className="mr-1 inline-flex items-center rounded-md border border-border bg-secondary/80 px-1.5 py-0.5 font-mono text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
             >
               {ref.label}
             </button>
@@ -179,17 +179,15 @@ export function RichContent({
       })}
 
       {streaming && (
-        <div className="flex items-center gap-1.5 pt-1 font-mono text-[11px] text-muted-foreground">
-          <span className="inline-block h-1.5 w-1.5 animate-pulse bg-amber" />
+        <div className="flex items-center gap-1.5 pt-1 text-[11px] text-muted-foreground">
+          <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-foreground/70" />
           Streaming…
         </div>
       )}
 
       {citations && citations.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
-          <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Anchors:
-          </span>
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3">
+          <span className="text-[11px] font-medium text-muted-foreground">Sources:</span>
           {citations.map((c, idx) => {
             if (!c.kind || !c.refId || !c.label) return null;
             const ref: CitationRef = { kind: c.kind, refId: c.refId, label: c.label };
@@ -198,7 +196,7 @@ export function RichContent({
                 key={`${ref.refId}-${idx}`}
                 type="button"
                 onClick={() => onNavigateCitation?.(ref)}
-                className="inline-flex items-center border border-amber-border bg-amber-wash px-2 py-0.5 font-mono text-[11px] font-medium text-foreground transition-colors hover:bg-amber hover:text-amber-foreground"
+                className="inline-flex items-center rounded-full border border-border bg-secondary/80 px-2.5 py-0.5 font-mono text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
               >
                 {ref.label}
               </button>

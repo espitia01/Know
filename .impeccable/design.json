@@ -1,178 +1,132 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-07T22:02:00Z",
-  "title": "Design System: Know — Blueprint Folio",
+  "generatedAt": "2026-12-07T23:10:00Z",
+  "title": "Design System: Know — Warm Editorial Paper",
   "extensions": {
     "colorMeta": {
-      "blueprint-cobalt": {
+      "espresso-ink": {
         "role": "primary",
-        "displayName": "Blueprint Cobalt",
-        "canonical": "oklch(0.285 0.105 262)",
+        "displayName": "Espresso Ink",
+        "canonical": "oklch(0.215 0.016 52)",
         "tonalRamp": [
-          "oklch(0.16 0.06 262)",
-          "oklch(0.22 0.092 262)",
-          "oklch(0.285 0.105 262)",
-          "oklch(0.38 0.105 262)",
-          "oklch(0.50 0.09 260)",
-          "oklch(0.66 0.065 256)",
-          "oklch(0.825 0.032 252)",
-          "oklch(0.95 0.01 252)"
+          "oklch(0.16 0.012 78)",
+          "oklch(0.215 0.016 52)",
+          "oklch(0.32 0.018 60)",
+          "oklch(0.425 0.018 72)",
+          "oklch(0.58 0.015 76)",
+          "oklch(0.75 0.01 80)",
+          "oklch(0.92 0.008 82)",
+          "oklch(0.993 0.0035 82)"
         ]
       },
-      "optical-amber": {
+      "mineral-ring": {
         "role": "secondary",
-        "displayName": "Optical Amber",
-        "canonical": "oklch(0.69 0.155 68)",
+        "displayName": "Mineral Focus Teal",
+        "canonical": "oklch(0.48 0.06 195)",
         "tonalRamp": [
-          "oklch(0.165 0.032 55)",
-          "oklch(0.305 0.072 68)",
-          "oklch(0.48 0.115 68)",
-          "oklch(0.60 0.145 68)",
-          "oklch(0.69 0.155 68)",
-          "oklch(0.76 0.15 70)",
-          "oklch(0.86 0.10 75)",
-          "oklch(0.935 0.062 80)"
+          "oklch(0.22 0.03 200)",
+          "oklch(0.34 0.05 200)",
+          "oklch(0.48 0.06 195)",
+          "oklch(0.58 0.075 195)",
+          "oklch(0.70 0.065 200)",
+          "oklch(0.82 0.04 205)",
+          "oklch(0.92 0.02 210)",
+          "oklch(0.965 0.014 215)"
         ]
       },
-      "drafting-vellum": {
+      "warm-paper": {
         "role": "neutral",
-        "displayName": "Drafting Vellum",
-        "canonical": "oklch(0.972 0.006 252)",
+        "displayName": "Warm Editorial Paper",
+        "canonical": "oklch(0.993 0.0035 82)",
         "tonalRamp": [
-          "oklch(0.155 0.022 260)",
-          "oklch(0.24 0.028 260)",
-          "oklch(0.425 0.032 258)",
-          "oklch(0.62 0.024 256)",
-          "oklch(0.845 0.018 254)",
-          "oklch(0.946 0.011 252)",
-          "oklch(0.972 0.006 252)",
-          "oklch(0.996 0.002 250)"
+          "oklch(0.16 0.012 78)",
+          "oklch(0.19 0.014 78)",
+          "oklch(0.27 0.016 78)",
+          "oklch(0.425 0.018 72)",
+          "oklch(0.785 0.009 74)",
+          "oklch(0.951 0.006 82)",
+          "oklch(0.993 0.0035 82)",
+          "oklch(1 0 0)"
         ]
       }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "Landing thesis headline only." },
-      "headline": { "displayName": "Headline", "purpose": "Page and section titles." },
-      "body": { "displayName": "Academic Body", "purpose": "STIX Two Text reading prose paired with KaTeX math." },
-      "label": { "displayName": "Technical Label", "purpose": "Citation anchors, coordinate ticks, and tabular metrics." }
+      "display": { "displayName": "Display", "purpose": "Hero headline." },
+      "headline": { "displayName": "Headline", "purpose": "Major landing and page titles." },
+      "body": { "displayName": "Editorial Serif", "purpose": "Source Serif 4 long-form reading prose." },
+      "label": { "displayName": "Technical Mono", "purpose": "Citation chips, equation anchors, and tabular counts." }
     },
     "shadows": [
-      {
-        "name": "floating-overlay",
-        "value": "0 10px 28px rgba(12, 22, 48, 0.28)",
-        "purpose": "SelectionToolbar and ExportMenu dropdown floating above paper text."
-      },
-      {
-        "name": "modal-dialog",
-        "value": "0 16px 48px rgba(12, 22, 48, 0.32)",
-        "purpose": "UpgradeAccountModal over deep blueprint backdrop."
-      }
+      { "name": "paper-xs", "value": "0 1px 1px oklch(0 0 0 / 0.028)", "purpose": "Active segmented controls and resting cards." },
+      { "name": "paper-md", "value": "0 2px 8px oklch(0 0 0 / 0.046), 0 1px 2px oklch(0 0 0 / 0.028)", "purpose": "Product walkthrough and specimen container." },
+      { "name": "paper-lg", "value": "0 8px 24px oklch(0 0 0 / 0.06), 0 2px 4px oklch(0 0 0 / 0.03)", "purpose": "Floating selection toolbar, export menu, and modal." }
     ],
     "motion": [
-      {
-        "name": "color-transition",
-        "value": "150ms cubic-bezier(0.2, 0, 0, 1)",
-        "purpose": "Flat-fill state transitions on controls; disabled under prefers-reduced-motion."
-      }
+      { "name": "calm-transition", "value": "150ms cubic-bezier(0.2, 0, 0, 1)", "purpose": "Subtle hover and tab transitions; disabled under prefers-reduced-motion." }
     ],
     "breakpoints": [
       { "name": "sm", "value": "640px" },
       { "name": "md", "value": "768px" },
-      { "name": "lg", "value": "1024px" },
-      { "name": "xl", "value": "1280px" }
+      { "name": "lg", "value": "1024px" }
     ]
   },
   "components": [
     {
-      "name": "Primary Action Button",
+      "name": "Primary Monochrome Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Optical amber primary CTA reserved for high-intent actions.",
-      "html": "<button class=\"ds-btn-primary\">Try on your own PDF</button>",
-      "css": ".ds-btn-primary { background: var(--amber); color: var(--amber-foreground); padding: 10px 18px; border-radius: 2px; border: none; font-family: var(--font-sans); font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color 150ms ease; } .ds-btn-primary:hover { background: var(--amber-hover); } .ds-btn-primary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }"
+      "description": "High-contrast espresso ink CTA on warm editorial paper.",
+      "html": "<button class=\"ds-btn-primary\">Create an account</button>",
+      "css": ".ds-btn-primary { background: var(--foreground); color: var(--background); padding: 10px 20px; border-radius: 6px; border: none; font-family: var(--font-sans); font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity 150ms ease; } .ds-btn-primary:hover { opacity: 0.9; }"
     },
     {
-      "name": "Structural Cobalt Button",
+      "name": "Secondary Paper Button",
       "kind": "button",
-      "refersTo": "button-structural",
-      "description": "Blueprint cobalt button and active segmented tab fill.",
-      "html": "<button class=\"ds-btn-structural\">Subscribe to Researcher</button>",
-      "css": ".ds-btn-structural { background: var(--blueprint); color: var(--blueprint-foreground); padding: 10px 16px; border-radius: 2px; border: none; font-family: var(--font-sans); font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color 150ms ease; } .ds-btn-structural:hover { background: var(--blueprint-deep); }"
-    },
-    {
-      "name": "Citation Anchor Chip",
-      "kind": "chip",
-      "refersTo": "anchor-chip",
-      "description": "Clickable monospace anchor jumping directly to a manuscript equation or section.",
-      "html": "<button class=\"ds-anchor-chip\">[Eq. 3]</button>",
-      "css": ".ds-anchor-chip { background: var(--amber-wash); color: var(--foreground); border: 1px solid var(--amber-border); border-radius: 0; padding: 2px 8px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; cursor: pointer; transition: background-color 150ms ease, color 150ms ease; } .ds-anchor-chip:hover { background: var(--amber); color: var(--amber-foreground); }"
-    },
-    {
-      "name": "Drafting Input Field",
-      "kind": "input",
-      "refersTo": "input-field",
-      "description": "Crisp hairline input with optical amber focus border and caret.",
-      "html": "<input class=\"ds-input\" placeholder=\"Filter manuscripts by title…\" />",
-      "css": ".ds-input { background: var(--surface); color: var(--foreground); border: 1px solid var(--input); border-radius: 2px; padding: 8px 12px; font-family: var(--font-sans); font-size: 14px; caret-color: var(--amber); outline: none; } .ds-input:focus { border-color: var(--amber); }"
-    },
-    {
-      "name": "Blueprint Masthead Nav",
-      "kind": "nav",
-      "refersTo": "button-structural",
-      "description": "Full-width 56px blueprint-cobalt top navigation bar.",
-      "html": "<header class=\"ds-nav\"><span class=\"ds-brand\">Know</span><a class=\"ds-nav-link\" href=\"#pricing\">Pricing</a></header>",
-      "css": ".ds-nav { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 24px; background: var(--blueprint); color: var(--blueprint-foreground); border-bottom: 1px solid var(--blueprint-rule); font-family: var(--font-sans); } .ds-brand { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; } .ds-nav-link { color: var(--blueprint-muted); font-size: 14px; text-decoration: none; } .ds-nav-link:hover { color: var(--blueprint-foreground); }"
+      "refersTo": "button-secondary",
+      "description": "Calm bordered paper action button.",
+      "html": "<button class=\"ds-btn-secondary\">Try on your own PDF</button>",
+      "css": ".ds-btn-secondary { background: var(--surface); color: var(--foreground); padding: 10px 20px; border-radius: 6px; border: 1px solid var(--border); font-family: var(--font-sans); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 150ms ease; } .ds-btn-secondary:hover { background: var(--muted); }"
     },
     {
       "name": "Background Prerequisite Callout",
       "kind": "card",
-      "description": "Epistemic boundary block separating outside prerequisite proofs from paper claims.",
-      "html": "<div class=\"ds-bg-callout\"><div class=\"ds-bg-head\"><strong>Background</strong><span class=\"ds-bg-tag\">OUTSIDE PAPER</span></div><p class=\"ds-bg-body\">Non-negativity follows from Gibbs' inequality.</p></div>",
-      "css": ".ds-bg-callout { border: 1px solid var(--border); background: var(--secondary); padding: 12px; border-radius: 0; font-family: var(--font-sans); font-size: 12px; color: var(--foreground); } .ds-bg-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; } .ds-bg-tag { border: 1px solid var(--border); background: var(--surface); padding: 2px 6px; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.06em; color: var(--blueprint); } .ds-bg-body { margin: 0; line-height: 1.55; }"
+      "refersTo": "background-callout",
+      "description": "Mineral-tinted callout distinguishing outside prerequisites from paper claims.",
+      "html": "<div class=\"ds-bg-note\"><div class=\"ds-bg-note-head\"><strong>Background</strong><span class=\"ds-bg-note-badge\">Outside paper</span></div><p class=\"ds-bg-note-body\">Follows from Gibbs' inequality.</p></div>",
+      "css": ".ds-bg-note { border: 1px solid var(--background-note-border); background: var(--background-note); border-radius: 8px; padding: 14px; font-family: var(--font-sans); font-size: 12px; color: var(--foreground); } .ds-bg-note-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; } .ds-bg-note-badge { font-family: var(--font-mono); font-size: 11px; color: var(--background-note-accent); } .ds-bg-note-body { margin: 0; line-height: 1.55; }"
     }
   ],
   "narrative": {
-    "northStar": "The Optical Drafting Studio",
-    "overview": "Know pairs the architectural authority of a technical blueprint with the quiet focus of a scientific monograph on drafting vellum. Deep blueprint-cobalt owns the structural frame—masthead, hero thesis column, and active control fills—so that the reading surfaces inside it remain bright, crisp, and completely calm for multi-hour mathematical study sessions.",
+    "northStar": "The Calm Editorial Desk",
+    "overview": "Know preserves the restrained, warm editorial paper identity established in v1 — closer to a scholarly print monograph and calm reading room than a noisy SaaS dashboard — refined through Impeccable's craft discipline.",
     "keyCharacteristics": [
-      "Blueprint-cobalt structural framing around ultra-calm drafting-vellum paper sheets (and night-lab drafting slate in dark mode).",
-      "Official AMS/IEEE scientific serif (STIX Two Text) for long-form paper prose harmonized with KaTeX mathematics, paired with Schibsted Grotesk for UI and display hierarchy.",
-      "Visible epistemic provenance separating paper-grounded [Eq. #] / [Sec. #] anchors from clearly badged Outside paper background prerequisites.",
-      "Flat-fill state commitment and crisp rectangular architectural geometry (0px–2px radius) with tabular-nums alignment across all metrics and ledgers."
+      "Warm neutral paper light theme and composed warm near-black dark theme tuned together for multi-hour desktop reading.",
+      "Signature Know owl mark (/logo.png), v1's editorial landing sequence, and rotating daily study headlines on the Library screen.",
+      "Paper-edge elevation shadows that register softly at boundaries without heavy floating cards.",
+      "Full Impeccable craft floor: themed selection, caret, scrollbars, focus rings, tabular-nums, text-wrap, and reduced motion."
     ],
     "rules": [
       {
-        "name": "The Rare Amber Rule",
-        "body": "Optical amber carries only primary CTAs, active equation highlights, citation anchors, and keyboard focus rings—never decorative icons or passive backgrounds.",
+        "name": "The Monochrome Ink Rule",
+        "body": "Primary actions rely on crisp ink-on-paper contrast rather than saturated gradients or decorative brand colors.",
         "section": "colors"
       },
       {
         "name": "The Epistemic Boundary Rule",
-        "body": "Paper-grounded citations use amber-wash mono chips; external prerequisite proofs always sit inside a distinct full-bordered callout carrying the Outside paper badge.",
+        "body": "Manuscript claims use calm neutral surfaces and monospace citation chips; outside prerequisite proofs always render in background-note with an explicit Background badge.",
         "section": "colors"
-      },
-      {
-        "name": "The Purposeful Mono Rule",
-        "body": "Monospace is used strictly for equations, code, BibTeX, DOI, citation anchors, coordinate ticks, and tabular counts—never as decorative styling on headings or body prose.",
-        "section": "typography"
-      },
-      {
-        "name": "The Flat-By-Default Rule",
-        "body": "Static panels, ledger rows, and analysis cards never carry drop shadows; depth comes from surface fills and 1px drafting rules.",
-        "section": "elevation"
       }
     ],
     "dos": [
-      "Do keep the manuscript reading column calm on paper-sheet (or night-surface in dark mode) at 65–74ch with STIX Two Text and KaTeX.",
-      "Do use tabular-nums on every paper count, page count, section number, quota meter, and price.",
-      "Do keep paper-grounded claims and Outside paper background prerequisites visually distinct in every AI analysis surface.",
-      "Do respect @media (prefers-reduced-motion: reduce) across all transitions and animations."
+      "Do preserve v1's warm editorial paper palette, /logo.png mark, Arcade demo showcase, university trust strip, and daily Library study headlines.",
+      "Do maintain >=4.5:1 body text contrast across both light warm-paper and dark warm-near-black themes.",
+      "Do keep Outside paper Background callouts visually distinct from paper-grounded citations.",
+      "Do use tabular-nums on every price, page count, quota bar, and section count."
     ],
     "donts": [
-      "Don't add eyebrow pill badges above headlines, gradient text fills, or three-column icon-card feature grids.",
-      "Don't use one-sided colored accent bars on boxes or nested rounded cards inside cards.",
-      "Don't expose raw AI vendor model IDs in the UI—keep the capability selector strictly Fast / Balanced / Deep.",
-      "Don't spend optical amber on passive decoration; reserve it for primary actions, active equation focus, and citation anchors."
+      "Don't introduce heavy saturated banners, neon-on-dark gradients, eyebrow pill kickers, or generic three-icon feature boxes.",
+      "Don't expose raw AI vendor model IDs in the UI — keep only Fast / Balanced / Deep.",
+      "Don't add distracting scroll animations or marquees; keep reading surfaces still and calm."
     ]
   }
 }

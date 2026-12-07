@@ -46,23 +46,23 @@ export function UpgradeAccountModal({ open, onClose }: UpgradeAccountModalProps)
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-blueprint-deep/70 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="upgrade-account-title"
-        className="relative w-full max-w-md border border-border bg-surface p-6 shadow-[0_16px_48px_rgba(12,22,48,0.32)]"
+        className="relative w-full max-w-md rounded-xl border border-border bg-surface p-6 shadow-[var(--shadow-lg)]"
       >
         <button
           type="button"
           onClick={onClose}
           aria-label="Close modal"
-          className="absolute right-4 top-4 rounded-sm p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="absolute right-4 top-4 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <X className="h-4 w-4" />
         </button>
 
-        <h2 id="upgrade-account-title" className="text-lg font-bold tracking-tight">
+        <h2 id="upgrade-account-title" className="text-lg font-semibold tracking-tight">
           Save your trial paper permanently
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
@@ -71,7 +71,7 @@ export function UpgradeAccountModal({ open, onClose }: UpgradeAccountModalProps)
         </p>
 
         {error && (
-          <div className="mt-3 border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <div className="mt-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
             {error}
           </div>
         )}
@@ -80,12 +80,12 @@ export function UpgradeAccountModal({ open, onClose }: UpgradeAccountModalProps)
           type="button"
           disabled={busy}
           onClick={() => void handleGoogle()}
-          className="mt-5 w-full rounded-sm border border-border bg-background px-4 py-2.5 text-sm font-medium transition-colors hover:bg-accent disabled:opacity-50"
+          className="mt-5 w-full rounded-md border border-border bg-background px-4 py-2.5 text-sm font-medium transition-colors hover:bg-accent disabled:opacity-50"
         >
           Continue with Google
         </button>
 
-        <div className="my-4 flex items-center gap-3 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+        <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
           <div className="h-px flex-1 bg-border" />
           <span>or with email</span>
           <div className="h-px flex-1 bg-border" />
@@ -98,7 +98,7 @@ export function UpgradeAccountModal({ open, onClose }: UpgradeAccountModalProps)
             placeholder="you@university.edu"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-sm border border-input bg-background px-3 py-2 text-sm outline-none focus:border-amber"
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:border-border-strong"
           />
           <input
             type="password"
@@ -107,12 +107,12 @@ export function UpgradeAccountModal({ open, onClose }: UpgradeAccountModalProps)
             placeholder="Password (min. 6 characters)"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-sm border border-input bg-background px-3 py-2 text-sm outline-none focus:border-amber"
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:border-border-strong"
           />
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-sm bg-amber px-4 py-2.5 text-sm font-semibold text-amber-foreground transition-colors hover:bg-amber-hover disabled:opacity-50"
+            className="w-full rounded-md bg-foreground px-4 py-2.5 text-sm font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {busy ? "Saving account…" : "Create free account & keep paper"}
           </button>

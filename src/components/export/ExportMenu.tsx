@@ -110,7 +110,7 @@ export function ExportMenu({ paperId, paperTitle, tier }: ExportMenuProps) {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-background px-2.5 py-1 text-foreground transition-colors hover:bg-accent"
+        className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-surface px-2.5 py-1 text-foreground transition-colors hover:bg-accent"
       >
         {busyFormat ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -121,9 +121,9 @@ export function ExportMenu({ paperId, paperTitle, tier }: ExportMenuProps) {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-1.5 w-60 border border-border bg-surface p-1 shadow-[0_10px_28px_rgba(12,22,48,0.18)]">
+        <div className="absolute right-0 top-full z-50 mt-1.5 w-60 rounded-xl border border-border bg-surface p-1.5 shadow-[var(--shadow-lg)]">
           {error && (
-            <div className="mb-1 border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
+            <div className="mb-1 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
               {error}
             </div>
           )}
@@ -135,13 +135,13 @@ export function ExportMenu({ paperId, paperTitle, tier }: ExportMenuProps) {
                 type="button"
                 disabled={item.locked || busyFormat !== null}
                 onClick={() => void handleExport(item.format, item.ext)}
-                className="flex w-full items-center justify-between px-2.5 py-2 text-left text-xs transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <span className="flex items-center gap-2">
                   <Icon className="h-3.5 w-3.5 text-muted-foreground" />
                   <span className="font-medium text-foreground">{item.label}</span>
                 </span>
-                <span className="flex items-center gap-1.5 font-mono text-[11px] uppercase text-muted-foreground">
+                <span className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
                   .{item.ext}
                   {item.locked && <Lock className="h-3 w-3" />}
                 </span>

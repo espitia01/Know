@@ -1,17 +1,19 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, BookOpen } from "lucide-react";
 
 export default function NotFoundPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="h-14 border-b border-blueprint-rule bg-blueprint text-blueprint-foreground">
-        <div className="mx-auto flex h-full max-w-7xl items-center justify-between px-4 sm:px-6">
-          <Link href="/" className="text-lg font-bold tracking-tight text-blueprint-foreground">
-            Know
+      <header className="sticky top-0 z-40 h-14 border-b border-border/50 bg-background/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-full max-w-6xl items-center justify-between px-5 sm:px-8">
+          <Link href="/" className="flex items-center gap-2.5">
+            <Image src="/logo.png" alt="" width={22} height={22} className="rounded-[5px]" />
+            <span className="text-sm font-semibold tracking-tight text-foreground">Know</span>
           </Link>
           <Link
             href="/library"
-            className="text-sm font-medium text-blueprint-muted transition-colors hover:text-blueprint-foreground"
+            className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             Open Library
           </Link>
@@ -19,31 +21,29 @@ export default function NotFoundPage() {
       </header>
 
       <main className="flex flex-1 items-center justify-center px-6 py-16">
-        <div className="w-full max-w-lg border border-border bg-surface p-8 sm:p-10">
-          <div className="font-mono text-xs font-medium tracking-wider text-muted-foreground tabular-nums">
-            REF 404 · UNRESOLVED ANCHOR
-          </div>
-          <h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-            This citation does not resolve to a page.
+        <div className="w-full max-w-md rounded-xl border border-border/70 bg-surface p-8 text-center shadow-[var(--shadow-sm)]">
+          <p className="font-mono text-xs text-muted-foreground tabular-nums">404</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
+            This page couldn&apos;t be found.
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            The paper, workspace, or route you requested either moved, expired after a 24-hour
-            guest trial, or never existed in this archive.
+            The paper, workspace, or link you followed may have moved or expired after a 24-hour
+            guest trial.
           </p>
-          <div className="mt-7 flex flex-wrap items-center gap-3">
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 rounded-sm bg-blueprint px-4 py-2.5 text-sm font-medium text-blueprint-foreground transition-colors hover:bg-blueprint-deep"
+              className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition-opacity hover:opacity-90"
             >
               <ArrowLeft className="h-4 w-4" />
-              Return to Know
+              Back to Know
             </Link>
             <Link
               href="/library"
-              className="inline-flex items-center gap-2 rounded-sm border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/60"
             >
               <BookOpen className="h-4 w-4" />
-              Go to Paper Library
+              Open Library
             </Link>
           </div>
         </div>

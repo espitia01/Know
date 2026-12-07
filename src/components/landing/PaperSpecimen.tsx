@@ -43,36 +43,32 @@ export function PaperSpecimen() {
   );
 
   return (
-    <div className="flex h-full flex-col border-t border-l border-border bg-surface text-foreground">
-      {/* Specimen sheet chrome: real interactive mode switches */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-5 py-2.5">
-        <div className="flex items-center gap-2.5 text-xs">
-          <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Sample excerpt · Sec. 2.1
-          </span>
-          <span className="hidden text-muted-foreground/60 sm:inline">/</span>
-          <span className="hidden text-xs font-medium text-foreground sm:inline">
-            Variational Lower Bound
-          </span>
+    <div className="overflow-hidden rounded-xl border border-border/70 bg-surface text-foreground shadow-[var(--shadow-md)]">
+      {/* Calm editorial chrome bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-card px-5 py-3">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="font-mono text-[11px] text-muted-foreground">Sec. 2.1</span>
+          <span aria-hidden>·</span>
+          <span className="font-medium text-foreground">Sample excerpt: Variational Lower Bound</span>
         </div>
 
         <div
           role="tablist"
           aria-label="Inspect equation analysis modes"
-          className="inline-flex border border-border bg-background p-0.5 text-[11px] font-medium"
+          className="inline-flex rounded-lg border border-border/80 bg-muted/60 p-0.5 text-xs font-medium"
         >
           <button
             type="button"
             role="tab"
             aria-selected={tab === "anchors"}
             onClick={() => setTab("anchors")}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 transition-colors ${
               tab === "anchors"
-                ? "bg-blueprint text-blueprint-foreground"
+                ? "bg-surface text-foreground shadow-[var(--shadow-xs)]"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <BookOpen className="h-3 w-3" />
+            <BookOpen className="h-3.5 w-3.5" />
             Anchors
           </button>
           <button
@@ -80,13 +76,13 @@ export function PaperSpecimen() {
             role="tab"
             aria-selected={tab === "steps"}
             onClick={() => setTab("steps")}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 transition-colors ${
               tab === "steps"
-                ? "bg-blueprint text-blueprint-foreground"
+                ? "bg-surface text-foreground shadow-[var(--shadow-xs)]"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <ListChecks className="h-3 w-3" />
+            <ListChecks className="h-3.5 w-3.5" />
             Skipped Steps
           </button>
           <button
@@ -94,22 +90,21 @@ export function PaperSpecimen() {
             role="tab"
             aria-selected={tab === "background"}
             onClick={() => setTab("background")}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 transition-colors ${
               tab === "background"
-                ? "bg-blueprint text-blueprint-foreground"
+                ? "bg-surface text-foreground shadow-[var(--shadow-xs)]"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <Compass className="h-3 w-3" />
+            <Compass className="h-3.5 w-3.5" />
             Background
           </button>
         </div>
       </div>
 
-      {/* Two-zone drafting sheet: calm reading column + optical anchor margin */}
-      <div className="grid flex-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(240px,0.9fr)]">
-        {/* Left: Calm STIX Two Text reading column */}
-        <div className="px-6 py-7 sm:px-8 sm:py-8">
+      {/* Two-column warm paper reading sheet + quiet analysis pane */}
+      <div className="grid lg:grid-cols-[minmax(0,1.45fr)_minmax(260px,0.95fr)]">
+        <div className="px-6 py-7 sm:px-9 sm:py-8">
           <p className="font-serif text-base leading-[1.78] text-foreground/95">
             Direct optimization of the marginal log-likelihood{" "}
             <span dangerouslySetInnerHTML={{ __html: mathHtml.logpInline }} /> is intractable when
@@ -118,25 +113,16 @@ export function PaperSpecimen() {
             objective maximized jointly over generative and inference parameters:
           </p>
 
-          {/* Highlighted equation with coordinate leader line */}
-          <div className="relative my-5 flex items-center gap-2.5">
-            <div className="min-w-0 flex-1 overflow-x-auto border border-amber-border bg-amber-wash px-3 py-2 text-foreground">
+          <div className="my-5 flex items-center gap-3">
+            <div className="min-w-0 flex-1 overflow-x-auto rounded-lg border border-highlight-border bg-highlight-wash px-4 py-3 text-foreground">
               <div
-                className="text-center text-sm [&_.katex-display]:my-0 [&_.katex-display]:border-0 [&_.katex-display]:bg-transparent [&_.katex-display]:p-0"
+                className="text-center text-sm [&_.katex-display]:my-0 [&_.katex-display]:p-0"
                 dangerouslySetInnerHTML={{ __html: mathHtml.elbo }}
               />
             </div>
-            <span className="shrink-0 font-mono text-xs font-medium text-muted-foreground tabular-nums">
+            <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
               (3)
             </span>
-            {/* Optical leader connecting equation (3) to margin on lg+ */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none hidden items-center lg:flex"
-            >
-              <span className="h-px w-6 bg-amber" />
-              <span className="h-2 w-2 rounded-full bg-amber" />
-            </div>
           </div>
 
           <p className="font-serif text-base leading-[1.78] text-foreground/90">
@@ -147,54 +133,45 @@ export function PaperSpecimen() {
             tightens the variational bound on the marginal evidence.
           </p>
 
-          {/* Subtle notation provenance bar at bottom of specimen */}
-          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-border pt-3.5 font-mono text-[11px] text-muted-foreground">
-            <span>AUTO-RESOLVED:</span>
-            <span className="text-foreground">Eq. (1) Posterior</span>
-            <span className="text-foreground">Eq. (3) ELBO</span>
-            <span className="text-foreground">Glossary: 4 symbols</span>
+          <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border/60 pt-4 text-xs text-muted-foreground">
+            <span className="font-medium text-foreground">Auto-resolved anchors:</span>
+            <span className="font-mono text-[11px]">Eq. (1) Posterior</span>
+            <span className="font-mono text-[11px]">Eq. (3) ELBO</span>
+            <span className="font-mono text-[11px]">Notation: 4 symbols</span>
           </div>
         </div>
 
-        {/* Right: Optical analysis margin showing paper-grounded vs. background separation */}
-        <div className="flex flex-col justify-between gap-4 border-t border-border bg-card/70 p-5 lg:border-t-0 lg:border-l">
+        <div className="flex flex-col justify-between gap-4 border-t border-border/60 bg-card/70 p-6 lg:border-t-0 lg:border-l">
           {tab === "anchors" && (
             <div className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center border border-amber-border bg-amber-wash px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                  <span className="rounded-md border border-highlight-border bg-highlight-wash px-2 py-0.5 font-mono text-[11px] font-medium text-foreground">
                     [Eq. 3]
                   </span>
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-                    Paper-grounded
-                  </span>
+                  <span className="text-[11px] text-muted-foreground">From the paper</span>
                 </div>
                 <p className="text-xs leading-relaxed text-foreground/90">
                   Decomposes the evidence bound into expected reconstruction log-likelihood minus
-                  prior divergence, referencing{" "}
-                  <span className="font-mono text-[11px] font-medium text-blueprint dark:text-amber">
-                    [Sec. 2.1]
-                  </span>{" "}
-                  and the latent prior defined in{" "}
-                  <span className="font-mono text-[11px] font-medium text-blueprint dark:text-amber">
-                    [Eq. 1]
-                  </span>
-                  .
+                  prior divergence, anchored to{" "}
+                  <span className="font-mono text-[11px] font-medium text-foreground">[Sec. 2.1]</span>{" "}
+                  and the latent prior in{" "}
+                  <span className="font-mono text-[11px] font-medium text-foreground">[Eq. 1]</span>.
                 </p>
               </div>
 
-              <div className="border border-border bg-surface p-3.5">
+              <div className="rounded-lg border border-background-note-border bg-background-note p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-foreground">Background</span>
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                  <span className="font-mono text-[11px] text-background-note-accent">
                     Outside paper
                   </span>
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                <p className="mt-1.5 text-xs leading-relaxed text-foreground/85">
                   Non-negativity of{" "}
                   <span dangerouslySetInnerHTML={{ __html: mathHtml.klInline }} /> follows from
-                  Gibbs&apos; inequality (Jensen&apos;s inequality applied to the strictly concave
-                  logarithm)—explicitly separated from the authors&apos; claims.
+                  Gibbs&apos; inequality (Jensen&apos;s inequality on the concave logarithm) —
+                  explicitly separated from the authors&apos; claims.
                 </p>
               </div>
             </div>
@@ -203,12 +180,10 @@ export function PaperSpecimen() {
           {tab === "steps" && (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center border border-amber-border bg-amber-wash px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                <span className="rounded-md border border-highlight-border bg-highlight-wash px-2 py-0.5 font-mono text-[11px] font-medium text-foreground">
                   [Eq. 3 · Steps]
                 </span>
-                <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-                  Derived
-                </span>
+                <span className="text-[11px] text-muted-foreground">Derivation</span>
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground">
                 1. Multiply and divide inside the log-marginal by{" "}
@@ -216,14 +191,14 @@ export function PaperSpecimen() {
                 expectation:
               </p>
               <div
-                className="overflow-x-auto border border-border bg-surface px-2.5 py-2 text-xs [&_.katex-display]:my-0 [&_.katex-display]:border-0 [&_.katex-display]:bg-transparent [&_.katex-display]:p-0"
+                className="overflow-x-auto rounded-lg border border-border/70 bg-surface px-3 py-2 text-xs [&_.katex-display]:my-0 [&_.katex-display]:p-0"
                 dangerouslySetInnerHTML={{ __html: mathHtml.step1 }}
               />
               <p className="text-xs leading-relaxed text-muted-foreground">
                 2. Factor the joint density and drop the non-negative posterior KL gap:
               </p>
               <div
-                className="overflow-x-auto border border-border bg-surface px-2.5 py-2 text-xs [&_.katex-display]:my-0 [&_.katex-display]:border-0 [&_.katex-display]:bg-transparent [&_.katex-display]:p-0"
+                className="overflow-x-auto rounded-lg border border-border/70 bg-surface px-3 py-2 text-xs [&_.katex-display]:my-0 [&_.katex-display]:p-0"
                 dangerouslySetInnerHTML={{ __html: mathHtml.step2 }}
               />
             </div>
@@ -231,37 +206,36 @@ export function PaperSpecimen() {
 
           {tab === "background" && (
             <div className="space-y-3">
-              <div className="border border-border bg-surface p-3.5">
+              <div className="rounded-lg border border-background-note-border bg-background-note p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-foreground">
-                    Prerequisite · Info Theory
+                    Prerequisite · Information Theory
                   </span>
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                  <span className="font-mono text-[11px] text-background-note-accent">
                     Outside paper
                   </span>
                 </div>
-                <p className="mt-2 text-xs leading-relaxed text-foreground/90">
-                  Know never blends textbook proofs into paper summaries. External prerequisites
-                  (like Jensen&apos;s inequality, reparameterization gradients, or measure-theoretic
-                  conditions) render in dedicated Background blocks so you always know what the
-                  manuscript itself proved.
+                <p className="mt-2 text-xs leading-relaxed text-foreground/85">
+                  Know never blends textbook proofs into manuscript claims. External prerequisites
+                  render in dedicated Background callouts so you always know what the paper itself
+                  proved versus what comes from prior theory.
                 </p>
               </div>
-              <div className="border-t border-border pt-3 text-[11px] text-muted-foreground">
-                Clickable citations jump directly to the exact section, equation, or figure in the
-                reader.
-              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Clickable citations jump directly to the exact section, equation, or figure inside
+                the reader.
+              </p>
             </div>
           )}
 
-          <div className="space-y-1 border-t border-border pt-3 font-mono text-[11px] text-muted-foreground">
+          <div className="space-y-1 border-t border-border/60 pt-3 text-xs text-muted-foreground">
             <div className="flex items-center justify-between gap-2">
-              <span>VIEW</span>
-              <span className="text-foreground">MARKDOWN · SPLIT · PDF</span>
+              <span>Views</span>
+              <span className="font-medium text-foreground">Markdown · Split · PDF</span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span>REASONING</span>
-              <span className="text-foreground">FAST · BALANCED · DEEP</span>
+              <span>Reasoning</span>
+              <span className="font-medium text-foreground">Fast · Balanced · Deep</span>
             </div>
           </div>
         </div>

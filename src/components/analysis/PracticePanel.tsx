@@ -71,7 +71,7 @@ export function PracticePanel({
 
   if (!unlocked) {
     return (
-      <div className="border border-border bg-surface p-4 text-xs text-muted-foreground">
+      <div className="rounded-xl border border-border/70 bg-muted/40 p-4 text-xs text-muted-foreground">
         <Lock className="mb-1.5 h-4 w-4 text-foreground" />
         Interactive Derivation Exercises are available on Scholar and Researcher plans.
       </div>
@@ -80,21 +80,21 @@ export function PracticePanel({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-3 border border-border bg-surface p-4 text-xs">
+      <div className="space-y-3 rounded-xl border border-border/70 bg-surface p-4 text-xs shadow-[var(--shadow-xs)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-1.5 text-sm font-semibold">
-            <Calculator className="h-4 w-4 text-blueprint dark:text-amber" />
+            <Calculator className="h-4 w-4 text-foreground/80" />
             Derivation Practice
           </h3>
-          <div className="inline-flex border border-border bg-background p-0.5">
+          <div className="inline-flex rounded-lg border border-border/80 bg-muted/50 p-0.5">
             {(["guided", "standard", "rigorous"] as const).map((lvl) => (
               <button
                 key={lvl}
                 type="button"
                 onClick={() => setDifficulty(lvl)}
-                className={`px-2 py-0.5 capitalize transition-colors ${
+                className={`rounded-md px-2 py-0.5 capitalize transition-colors ${
                   difficulty === lvl
-                    ? "bg-blueprint font-medium text-blueprint-foreground"
+                    ? "bg-surface font-medium text-foreground shadow-[var(--shadow-xs)]"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -108,7 +108,7 @@ export function PracticePanel({
           <select
             value={equationId}
             onChange={(e) => setEquationId(e.target.value)}
-            className="w-full rounded-sm border border-input bg-background px-2.5 py-2 text-xs text-foreground"
+            className="w-full rounded-md border border-input bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-border-strong"
           >
             <option value="">Auto-pick key equation</option>
             {ast.equations.slice(0, 20).map((eq) => (
@@ -124,33 +124,33 @@ export function PracticePanel({
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
           placeholder="Optional custom focus (e.g., derive the ELBO gradient)…"
-          className="w-full rounded-sm border border-input bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-amber"
+          className="w-full rounded-md border border-input bg-background px-2.5 py-2 text-xs text-foreground outline-none focus:border-border-strong"
         />
 
         <button
           type="button"
           disabled={streaming}
           onClick={() => void generateExercise()}
-          className="w-full rounded-sm bg-amber py-2 text-xs font-semibold text-amber-foreground transition-colors hover:bg-amber-hover disabled:opacity-50"
+          className="w-full rounded-md bg-foreground py-2 text-xs font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           {streaming ? "Building derivation steps…" : "Generate Interactive Exercise"}
         </button>
       </div>
 
       {error && (
-        <div className="border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
           {error}
         </div>
       )}
 
       {exercise && (exercise.title || exercise.goal) && (
         <div className="space-y-4">
-          <div className="border border-border bg-surface p-4">
+          <div className="rounded-xl border border-border/70 bg-surface p-4">
             <h4 className="text-sm font-semibold">{exercise.title}</h4>
             {exercise.goal && <p className="mt-1 text-xs text-muted-foreground">{exercise.goal}</p>}
             {exercise.startingPoint && (
-              <div className="mt-3 border-t border-border pt-3">
-                <div className="mb-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="mt-3 border-t border-border/60 pt-3">
+                <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Starting Point
                 </div>
                 <RichContent
@@ -167,10 +167,13 @@ export function PracticePanel({
             const showHint = Boolean(revealedHints[n]);
             const showSol = Boolean(revealedSolutions[n]);
             return (
-              <div key={n} className="space-y-2.5 border border-border bg-surface p-4 text-xs">
+              <div
+                key={n}
+                className="space-y-2.5 rounded-xl border border-border/70 bg-surface p-4 text-xs"
+              >
                 <div className="font-semibold">
-                  <span className="mr-1.5 font-mono text-[11px] text-blueprint tabular-nums dark:text-amber">
-                    STEP {String(n).padStart(2, "0")}
+                  <span className="mr-1.5 font-mono text-[11px] text-muted-foreground tabular-nums">
+                    Step {n}
                   </span>
                   <span className="font-normal text-foreground">{step.prompt}</span>
                 </div>
@@ -179,7 +182,7 @@ export function PracticePanel({
                   <button
                     type="button"
                     onClick={() => setRevealedHints((p) => ({ ...p, [n]: !p[n] }))}
-                    className="inline-flex items-center gap-1 rounded-sm border border-border bg-background px-2.5 py-1 text-[11px] font-medium transition-colors hover:bg-accent"
+                    className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium transition-colors hover:bg-accent"
                   >
                     <HelpCircle className="h-3 w-3" />
                     {showHint ? "Hide Hint" : "Show Hint"}
@@ -187,7 +190,7 @@ export function PracticePanel({
                   <button
                     type="button"
                     onClick={() => setRevealedSolutions((p) => ({ ...p, [n]: !p[n] }))}
-                    className="inline-flex items-center gap-1 rounded-sm border border-border bg-secondary px-2.5 py-1 text-[11px] font-semibold text-secondary-foreground transition-colors hover:bg-blueprint hover:text-blueprint-foreground"
+                    className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary px-2.5 py-1 text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
                   >
                     <Eye className="h-3 w-3" />
                     {showSol ? "Hide Solution" : "Reveal Solution"}
@@ -195,13 +198,13 @@ export function PracticePanel({
                 </div>
 
                 {showHint && step.hint && (
-                  <div className="border border-amber-border bg-amber-wash/50 p-2.5 text-foreground">
+                  <div className="rounded-lg border border-highlight-border bg-highlight-wash p-2.5 text-foreground">
                     <strong>Hint:</strong> {step.hint}
                   </div>
                 )}
 
                 {showSol && step.solutionBlocks && (
-                  <div className="border border-border bg-card p-3">
+                  <div className="rounded-lg border border-border/70 bg-card p-3">
                     <RichContent
                       blocks={step.solutionBlocks}
                       onNavigateCitation={onNavigateCitation}
@@ -213,7 +216,7 @@ export function PracticePanel({
           })}
 
           {exercise.takeaway && (
-            <div className="border border-success/40 bg-success/10 p-3.5 text-xs">
+            <div className="rounded-xl border border-success/40 bg-success/10 p-3.5 text-xs">
               <strong>Takeaway:</strong> {exercise.takeaway}
             </div>
           )}

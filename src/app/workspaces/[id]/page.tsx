@@ -84,7 +84,7 @@ export default function WorkspaceDetailPage({
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <Navbar />
-      <main className="mx-auto grid w-full max-w-6xl flex-1 gap-6 px-4 py-8 lg:grid-cols-[280px_1fr] sm:px-6">
+      <main className="mx-auto grid w-full max-w-6xl flex-1 gap-6 px-5 py-8 lg:grid-cols-[280px_1fr] sm:px-8">
         {/* Left: Workspace Papers */}
         <aside className="space-y-4">
           <Link
@@ -95,23 +95,25 @@ export default function WorkspaceDetailPage({
             All Workspaces
           </Link>
 
-          <div className="border border-border bg-surface p-4">
-            <h1 className="text-base font-bold tracking-tight">{data?.workspace.name || "Workspace"}</h1>
+          <div className="rounded-xl border border-border/70 bg-surface p-4 shadow-[var(--shadow-xs)]">
+            <h1 className="text-base font-semibold tracking-tight">
+              {data?.workspace.name || "Workspace"}
+            </h1>
             {data?.workspace.description && (
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 {data.workspace.description}
               </p>
             )}
 
-            <div className="mt-4 space-y-2 border-t border-border pt-4">
-              <div className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground tabular-nums">
-                Manuscripts ({data?.papers.length ?? 0})
+            <div className="mt-4 space-y-2 border-t border-border/60 pt-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground tabular-nums">
+                Included Papers ({data?.papers.length ?? 0})
               </div>
               {data?.papers.map((p) => (
                 <Link
                   key={p.id}
                   href={`/paper/${p.id}`}
-                  className="flex items-start gap-2 border border-border bg-background p-2.5 text-xs transition-colors hover:bg-accent"
+                  className="flex items-start gap-2 rounded-lg border border-border/70 bg-background p-2.5 text-xs transition-colors hover:bg-accent"
                 >
                   <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                   <span className="line-clamp-2 font-medium">{p.title}</span>
@@ -122,10 +124,10 @@ export default function WorkspaceDetailPage({
         </aside>
 
         {/* Right: Cross-Paper Synthesis Q&A */}
-        <section className="flex flex-col border border-border bg-surface">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-3">
-            <div className="flex items-center gap-2 text-sm font-bold tracking-tight">
-              <GitCompareArrows className="h-4 w-4 text-blueprint dark:text-amber" />
+        <section className="flex flex-col overflow-hidden rounded-xl border border-border/70 bg-surface shadow-[var(--shadow-xs)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-card/70 px-4 py-3">
+            <div className="flex items-center gap-2 text-sm font-semibold tracking-tight">
+              <GitCompareArrows className="h-4 w-4 text-foreground/80" />
               Cross-Paper Synthesis
             </div>
             <CapabilitySelector
@@ -137,30 +139,30 @@ export default function WorkspaceDetailPage({
 
           <div className="flex-1 space-y-5 overflow-y-auto p-5">
             {error && (
-              <div className="border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+              <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
                 {error}
               </div>
             )}
 
             {turns.length === 0 ? (
-              <div className="border border-dashed border-border bg-card/60 p-8 text-center text-xs leading-relaxed text-muted-foreground">
-                Ask a cross-paper question—for example, &ldquo;Compare the main theoretical
+              <div className="rounded-xl border border-dashed border-border bg-card/50 p-8 text-center text-xs leading-relaxed text-muted-foreground">
+                Ask a cross-paper question — for example, &ldquo;Compare the main theoretical
                 assumptions and convergence rates across these papers.&rdquo;
               </div>
             ) : (
               turns.map((turn, idx) => (
                 <div key={idx} className="space-y-3">
-                  <div className="ml-12 border border-blueprint-rule bg-blueprint px-4 py-2.5 text-xs font-medium text-blueprint-foreground">
+                  <div className="ml-12 rounded-xl bg-foreground px-4 py-2.5 text-xs font-medium text-background">
                     {turn.q}
                   </div>
-                  <div className="space-y-4 border border-border bg-card p-5">
+                  <div className="space-y-4 rounded-xl border border-border/70 bg-card p-5">
                     {turn.answer.title && (
-                      <h3 className="text-sm font-bold tracking-tight">{turn.answer.title}</h3>
+                      <h3 className="text-sm font-semibold tracking-tight">{turn.answer.title}</h3>
                     )}
                     <RichContent blocks={turn.answer.blocks} streaming={turn.streaming} />
 
                     {turn.answer.agreements && turn.answer.agreements.length > 0 && (
-                      <div className="border border-success/40 bg-success/10 p-3.5 text-xs">
+                      <div className="rounded-lg border border-success/40 bg-success/10 p-3.5 text-xs">
                         <div className="mb-1.5 flex items-center gap-1.5 font-semibold">
                           <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                           Where Papers Agree
@@ -175,7 +177,7 @@ export default function WorkspaceDetailPage({
 
                     {turn.answer.tensionsOrDifferences &&
                       turn.answer.tensionsOrDifferences.length > 0 && (
-                        <div className="border border-amber-border bg-amber-wash/70 p-3.5 text-xs">
+                        <div className="rounded-lg border border-highlight-border bg-highlight-wash p-3.5 text-xs">
                           <div className="mb-1.5 font-semibold">Tensions &amp; Differences</div>
                           <ul className="list-disc space-y-1 pl-4">
                             {turn.answer.tensionsOrDifferences.map((d, i) => (
@@ -186,15 +188,15 @@ export default function WorkspaceDetailPage({
                       )}
 
                     {turn.answer.citations && turn.answer.citations.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
-                        <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3">
+                        <span className="text-[11px] font-medium text-muted-foreground">
                           Cited Papers:
                         </span>
                         {turn.answer.citations.map((c, i) => (
                           <Link
                             key={i}
                             href={`/paper/${c.paperId}`}
-                            className="border border-amber-border bg-amber-wash px-2 py-0.5 font-mono text-[11px] font-medium text-foreground transition-colors hover:bg-amber hover:text-amber-foreground"
+                            className="rounded-full border border-border bg-secondary px-2.5 py-0.5 font-mono text-[11px] font-medium text-secondary-foreground transition-colors hover:bg-accent"
                           >
                             {c.paperTitle.slice(0, 28)} · {c.label}
                           </Link>
@@ -209,19 +211,19 @@ export default function WorkspaceDetailPage({
 
           <form
             onSubmit={(e) => void askWorkspace(e)}
-            className="flex gap-2 border-t border-border bg-card p-3"
+            className="flex gap-2 border-t border-border/60 bg-card/70 p-3"
           >
             <input
               type="text"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Synthesize or compare across all manuscripts in this workspace…"
-              className="flex-1 rounded-sm border border-input bg-background px-3 py-2 text-xs outline-none focus:border-amber"
+              placeholder="Synthesize or compare across all papers in this workspace…"
+              className="flex-1 rounded-md border border-input bg-background px-3 py-2 text-xs outline-none focus:border-border-strong"
             />
             <button
               type="submit"
               disabled={streaming || !question.trim()}
-              className="inline-flex items-center gap-1.5 rounded-sm bg-amber px-4 py-2 text-xs font-semibold text-amber-foreground transition-colors hover:bg-amber-hover disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-4 py-2 text-xs font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" />
               Ask
