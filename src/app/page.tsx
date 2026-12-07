@@ -21,7 +21,7 @@ const TRUST_LOGOS = [
   { name: "Caltech", file: "Caltech_Logo.svg.png", className: "h-6 w-auto sm:h-7" },
   { name: "Carnegie Mellon", file: "CMU_Logo_Stack_Red.png", className: "h-9 w-auto sm:h-10" },
   { name: "UT Austin", file: "University_of_Texas_at_Austin_logo.svg.png", className: "h-6 w-auto sm:h-7" },
-  { name: "Georgia Tech", file: "Georgia_Tech_Yellow_Jackets_logo.svg.png", className: "h-7 w-auto sm:h-8" },
+  { name: "Georgia Tech", file: "Georgia_Tech_Yellow_Jackets_logo.svg", className: "h-7 w-auto sm:h-8" },
   { name: "Duke University", file: "Duke_University_logo.svg.png", className: "h-6 w-auto sm:h-7" },
   { name: "Columbia University", file: "0*3qIWoFnZgVUtsXB-.png", className: "h-9 w-auto sm:h-10" },
   { name: "Indian Institute of Science", file: "IISc_Master_Seal_Black_Transparent.png", className: "h-9 w-auto sm:h-10" },
