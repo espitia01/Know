@@ -24,15 +24,15 @@ export function PaperSpecimen() {
   const mathHtml = useMemo(
     () => ({
       elbo: renderMath(
-        "\\mathcal{L}(\\theta, \\phi; \\mathbf{x}) = \\mathbb{E}_{q_\\phi(\\mathbf{z}|\\mathbf{x})}[\\log p_\\theta(\\mathbf{x} \\mid \\mathbf{z})] - D_{\\mathrm{KL}}\\!\\left(q_\\phi(\\mathbf{z}|\\mathbf{x}) \\,\\|\\, p(\\mathbf{z})\\right)",
+        "\\mathcal{L}(\\theta) = \\mathbb{E}_{q}[\\log p_\\theta(\\mathbf{x}\\mid\\mathbf{z})] - D_{\\mathrm{KL}}(q \\,\\|\\, p)",
         true
       ),
       step1: renderMath(
-        "\\log p_\\theta(\\mathbf{x}) = \\mathbb{E}_{q_\\phi}\\!\\left[\\log \\frac{p_\\theta(\\mathbf{x}, \\mathbf{z})}{q_\\phi(\\mathbf{z}|\\mathbf{x})}\\right] + D_{\\mathrm{KL}}(q_\\phi \\,\\|\\, p_\\theta(\\mathbf{z}|\\mathbf{x}))",
+        "\\begin{aligned}\\log p_\\theta(\\mathbf{x}) &= \\mathbb{E}_{q}\\!\\left[\\log \\frac{p_\\theta(\\mathbf{x}, \\mathbf{z})}{q(\\mathbf{z}\\mid\\mathbf{x})}\\right] \\\\ &\\quad + D_{\\mathrm{KL}}(q \\,\\|\\, p_\\theta(\\mathbf{z}\\mid\\mathbf{x}))\\end{aligned}",
         true
       ),
       step2: renderMath(
-        "p_\\theta(\\mathbf{x}, \\mathbf{z}) = p_\\theta(\\mathbf{x}\\mid\\mathbf{z})\\,p(\\mathbf{z}) \\;\\Longrightarrow\\; \\log p_\\theta(\\mathbf{x}) \\ge \\mathcal{L}(\\theta, \\phi; \\mathbf{x})",
+        "\\begin{aligned}p_\\theta(\\mathbf{x}, \\mathbf{z}) &= p_\\theta(\\mathbf{x}\\mid\\mathbf{z})\\,p(\\mathbf{z}) \\\\ \\Longrightarrow\\; \\log p_\\theta(\\mathbf{x}) &\\ge \\mathcal{L}(\\theta)\\end{aligned}",
         true
       ),
       klInline: renderMath("D_{\\mathrm{KL}}(q \\,\\|\\, p) \\ge 0", false),
@@ -107,9 +107,9 @@ export function PaperSpecimen() {
       </div>
 
       {/* Two-zone drafting sheet: calm reading column + optical anchor margin */}
-      <div className="grid flex-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(240px,0.95fr)]">
+      <div className="grid flex-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(240px,0.9fr)]">
         {/* Left: Calm STIX Two Text reading column */}
-        <div className="px-6 py-7 sm:px-9 sm:py-8">
+        <div className="px-6 py-7 sm:px-8 sm:py-8">
           <p className="font-serif text-base leading-[1.78] text-foreground/95">
             Direct optimization of the marginal log-likelihood{" "}
             <span dangerouslySetInnerHTML={{ __html: mathHtml.logpInline }} /> is intractable when
@@ -119,10 +119,10 @@ export function PaperSpecimen() {
           </p>
 
           {/* Highlighted equation with coordinate leader line */}
-          <div className="relative my-5 flex items-center gap-3">
-            <div className="min-w-0 flex-1 overflow-x-auto border border-amber-border bg-amber-wash px-4 py-3 text-foreground">
+          <div className="relative my-5 flex items-center gap-2.5">
+            <div className="min-w-0 flex-1 overflow-x-auto border border-amber-border bg-amber-wash px-3 py-2 text-foreground">
               <div
-                className="text-center text-base"
+                className="text-center text-sm [&_.katex-display]:my-0 [&_.katex-display]:border-0 [&_.katex-display]:bg-transparent [&_.katex-display]:p-0"
                 dangerouslySetInnerHTML={{ __html: mathHtml.elbo }}
               />
             </div>
@@ -134,7 +134,7 @@ export function PaperSpecimen() {
               aria-hidden="true"
               className="pointer-events-none hidden items-center lg:flex"
             >
-              <span className="h-px w-7 bg-amber" />
+              <span className="h-px w-6 bg-amber" />
               <span className="h-2 w-2 rounded-full bg-amber" />
             </div>
           </div>
@@ -204,7 +204,7 @@ export function PaperSpecimen() {
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center border border-amber-border bg-amber-wash px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
-                  [Eq. 3 · Skipped Steps]
+                  [Eq. 3 · Steps]
                 </span>
                 <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                   Derived
@@ -216,14 +216,14 @@ export function PaperSpecimen() {
                 expectation:
               </p>
               <div
-                className="overflow-x-auto border border-border bg-surface px-2.5 py-2 text-xs"
+                className="overflow-x-auto border border-border bg-surface px-2.5 py-2 text-xs [&_.katex-display]:my-0 [&_.katex-display]:border-0 [&_.katex-display]:bg-transparent [&_.katex-display]:p-0"
                 dangerouslySetInnerHTML={{ __html: mathHtml.step1 }}
               />
               <p className="text-xs leading-relaxed text-muted-foreground">
                 2. Factor the joint density and drop the non-negative posterior KL gap:
               </p>
               <div
-                className="overflow-x-auto border border-border bg-surface px-2.5 py-2 text-xs"
+                className="overflow-x-auto border border-border bg-surface px-2.5 py-2 text-xs [&_.katex-display]:my-0 [&_.katex-display]:border-0 [&_.katex-display]:bg-transparent [&_.katex-display]:p-0"
                 dangerouslySetInnerHTML={{ __html: mathHtml.step2 }}
               />
             </div>
@@ -234,7 +234,7 @@ export function PaperSpecimen() {
               <div className="border border-border bg-surface p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-foreground">
-                    Prerequisite · Information Theory
+                    Prerequisite · Info Theory
                   </span>
                   <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                     Outside paper
@@ -254,9 +254,15 @@ export function PaperSpecimen() {
             </div>
           )}
 
-          <div className="flex items-center justify-between border-t border-border pt-3 font-mono text-[11px] text-muted-foreground">
-            <span>MODE: MARKDOWN / SPLIT / PDF</span>
-            <span className="text-foreground">FAST · BALANCED · DEEP</span>
+          <div className="space-y-1 border-t border-border pt-3 font-mono text-[11px] text-muted-foreground">
+            <div className="flex items-center justify-between gap-2">
+              <span>VIEW</span>
+              <span className="text-foreground">MARKDOWN · SPLIT · PDF</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span>REASONING</span>
+              <span className="text-foreground">FAST · BALANCED · DEEP</span>
+            </div>
           </div>
         </div>
       </div>

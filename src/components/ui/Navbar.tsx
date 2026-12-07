@@ -64,18 +64,18 @@ export function Navbar({ onTryPdf, tryBusy }: NavbarProps = {}) {
               </nav>
             ) : (
               <nav aria-label="Primary" className="hidden items-center gap-5 sm:flex">
-                <a
-                  href="#method"
+                <Link
+                  href="/#method"
                   className="text-sm font-medium text-blueprint-muted transition-colors hover:text-blueprint-foreground"
                 >
                   How it works
-                </a>
-                <a
-                  href="#pricing"
+                </Link>
+                <Link
+                  href="/#pricing"
                   className="text-sm font-medium text-blueprint-muted transition-colors hover:text-blueprint-foreground"
                 >
                   Pricing
-                </a>
+                </Link>
               </nav>
             )}
           </div>
