@@ -1,8 +1,9 @@
+import { after } from "next/server";
 import { PDFDocument } from "pdf-lib";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb, getAdminStorage } from "@/lib/firebase/admin";
 import { TIERS } from "@/lib/billing/tiers";
-import { getServerEnv, isUsingEmulators } from "@/lib/env";
+import { getServerEnv } from "@/lib/env";
 import { verifyRequestAuth } from "@/lib/server/auth";
 import { loadOwnedPaper } from "@/lib/server/context/loader";
 import { ApiHttpError, handleRouteError, jsonOk } from "@/lib/server/http";
@@ -10,6 +11,16 @@ import { runPaperIngestion } from "@/lib/server/ingest";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+function scheduleBackground(task: () => Promise<void>) {
+  try {
+    after(async () => {
+      await task().catch((err) => console.error("[ingest background] failed:", err));
+    });
+  } catch {
+    void task().catch((err) => console.error("[ingest background] failed:", err));
+  }
+}
 
 export async function POST(
   req: Request,
@@ -69,20 +80,21 @@ export async function POST(
         updatedAt: FieldValue.serverTimestamp(),
       });
 
-    // In local dev without the Functions emulator running, allow async inline fallback
+    // When inline ingestion is enabled (local dev or Cloud Run with --no-cpu-throttling),
+    // schedule OCR + glossary + vector indexing via Next.js after() so responses return immediately.
     const env = getServerEnv();
     const shouldRunInline =
-      env.KNOW_INLINE_INGEST_FALLBACK === "true" &&
-      (isUsingEmulators() || env.NODE_ENV === "development") &&
-      Boolean(env.DATALAB_API_KEY);
+      env.KNOW_INLINE_INGEST_FALLBACK === "true" && Boolean(env.DATALAB_API_KEY);
 
     if (shouldRunInline) {
-      void runPaperIngestion({
-        paperId,
-        uid: auth.uid,
-        pdfStoragePath: paper.pdfStoragePath,
-        fallbackTitle: paper.title,
-      }).catch((err) => console.error("[ingest fallback] failed:", err));
+      scheduleBackground(() =>
+        runPaperIngestion({
+          paperId,
+          uid: auth.uid,
+          pdfStoragePath: paper.pdfStoragePath,
+          fallbackTitle: paper.title,
+        })
+      );
     }
 
     return jsonOk({ paperId, pageCount, status: "queued" }, 202);

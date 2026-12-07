@@ -1,10 +1,11 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { PDFDocument } from "pdf-lib";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb, getAdminStorage } from "@/lib/firebase/admin";
 import { TIERS } from "@/lib/billing/tiers";
-import { getServerEnv, isUsingEmulators } from "@/lib/env";
+import { getServerEnv } from "@/lib/env";
 import { verifyRequestAuth } from "@/lib/server/auth";
 import { ApiHttpError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/server/http";
 import { assertFeatureAccess, assertPaperCap } from "@/lib/server/quota";
@@ -12,6 +13,16 @@ import { runPaperIngestion } from "@/lib/server/ingest";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+function scheduleBackground(task: () => Promise<void>) {
+  try {
+    after(async () => {
+      await task().catch((err) => console.error("[drive ingest background] failed:", err));
+    });
+  } catch {
+    void task().catch((err) => console.error("[drive ingest background] failed:", err));
+  }
+}
 
 const MAX_DRIVE_PDF_BYTES = 50 * 1024 * 1024;
 
@@ -127,17 +138,15 @@ export async function POST(req: Request) {
       });
 
     const env = getServerEnv();
-    if (
-      env.KNOW_INLINE_INGEST_FALLBACK === "true" &&
-      (isUsingEmulators() || env.NODE_ENV === "development") &&
-      Boolean(env.DATALAB_API_KEY)
-    ) {
-      void runPaperIngestion({
-        paperId,
-        uid: auth.uid,
-        pdfStoragePath,
-        fallbackTitle: cleanTitle,
-      }).catch((err) => console.error("[drive ingest fallback] failed:", err));
+    if (env.KNOW_INLINE_INGEST_FALLBACK === "true" && Boolean(env.DATALAB_API_KEY)) {
+      scheduleBackground(() =>
+        runPaperIngestion({
+          paperId,
+          uid: auth.uid,
+          pdfStoragePath,
+          fallbackTitle: cleanTitle,
+        })
+      );
     }
 
     return jsonOk({ paperId, pageCount, status: "queued" }, 201);

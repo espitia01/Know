@@ -8,7 +8,7 @@
     "rules": "storage.rules"
   },
   "hosting": {
-    "public": "../public",
+    "public": "hosting-public",
     "ignore": [
       "firebase.json",
       "**/.*",

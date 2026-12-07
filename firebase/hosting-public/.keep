@@ -1,0 +1,2 @@
+# Placeholder directory for Firebase Hosting rewrites to Cloud Run (know-web).
+# Do not add an index.html here so "/" rewrites to Next.js SSR on Cloud Run.
