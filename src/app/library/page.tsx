@@ -148,10 +148,10 @@ export default function LibraryPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen flex-col">
+      <div className="flex min-h-screen flex-col bg-background text-foreground">
         <Navbar />
-        <main className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-          Loading workspace…
+        <main className="flex flex-1 items-center justify-center font-mono text-xs text-muted-foreground">
+          Loading library…
         </main>
       </div>
     );
@@ -159,27 +159,29 @@ export default function LibraryPage() {
 
   if (!firebaseUser) {
     return (
-      <div className="flex min-h-screen flex-col">
+      <div className="flex min-h-screen flex-col bg-background text-foreground">
         <Navbar />
-        <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
-          <h1 className="text-2xl font-semibold">Sign in to access your library</h1>
-          <p className="max-w-md text-sm text-muted-foreground">
-            Upload academic PDFs, read clean LaTeX Markdown, and keep your notes and study threads
-            in sync.
-          </p>
-          <div className="flex gap-3">
-            <Link
-              href="/sign-in"
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/"
-              className="rounded-lg border border-border px-4 py-2 text-sm font-medium"
-            >
-              Back home
-            </Link>
+        <main className="flex flex-1 items-center justify-center p-6">
+          <div className="w-full max-w-md border border-border bg-surface p-8 text-center">
+            <h1 className="text-2xl font-bold tracking-tight">Sign in to access your library</h1>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Upload academic PDFs, read clean LaTeX Markdown, and keep your notes and study
+              threads in sync.
+            </p>
+            <div className="mt-6 flex justify-center gap-3">
+              <Link
+                href="/sign-in"
+                className="rounded-sm bg-amber px-4 py-2 text-sm font-semibold text-amber-foreground transition-colors hover:bg-amber-hover"
+              >
+                Sign in
+              </Link>
+              <Link
+                href="/"
+                className="rounded-sm border border-border bg-background px-4 py-2 text-sm font-medium transition-colors hover:bg-accent"
+              >
+                Back home
+              </Link>
+            </div>
           </div>
         </main>
       </div>
@@ -191,13 +193,13 @@ export default function LibraryPage() {
   );
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <Navbar />
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-6">
         {me?.user.isAnonymous && (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-xs">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-primary" />
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-amber-border bg-amber-wash/70 px-4 py-3 text-xs">
+            <div className="flex items-center gap-2 text-foreground">
+              <Sparkles className="h-4 w-4 shrink-0 text-amber-foreground dark:text-amber" />
               <span>
                 <strong>Guest Trial</strong>: 1 paper up to 20 pages (kept 24h). Create a free
                 account anytime to keep your work permanently.
@@ -206,20 +208,20 @@ export default function LibraryPage() {
             <button
               type="button"
               onClick={() => setShowUpgradeModal(true)}
-              className="rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground"
+              className="rounded-sm bg-blueprint px-3 py-1.5 font-semibold text-blueprint-foreground transition-colors hover:bg-blueprint-deep"
             >
               Save account
             </button>
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Paper Library</h1>
+            <h1 className="text-2xl font-bold tracking-[-0.025em] sm:text-3xl">Paper Library</h1>
             {me && (
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1.5 font-mono text-xs text-muted-foreground tabular-nums">
                 {me.usage.paperCount}
-                {me.limits.maxPapers === -1 ? " papers" : ` / ${me.limits.maxPapers} papers`} •{" "}
+                {me.limits.maxPapers === -1 ? " papers" : ` / ${me.limits.maxPapers} papers`} ·{" "}
                 {me.usage.totalCalls} / {me.limits.dailyTotalCalls} AI calls today ({me.limits.name})
               </p>
             )}
@@ -247,7 +249,7 @@ export default function LibraryPage() {
               type="button"
               disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-sm bg-amber px-4 py-2 text-sm font-semibold text-amber-foreground transition-colors hover:bg-amber-hover disabled:opacity-50"
             >
               {uploading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -260,7 +262,7 @@ export default function LibraryPage() {
         </div>
 
         {error && (
-          <div className="mt-4 flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-xs text-destructive">
+          <div className="mt-4 flex items-center gap-2 border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-xs text-destructive">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
@@ -272,8 +274,8 @@ export default function LibraryPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter papers by title…"
-            className="w-full rounded-lg border border-input bg-surface py-2 pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring"
+            placeholder="Filter manuscripts by title…"
+            className="w-full rounded-sm border border-input bg-surface py-2.5 pl-9 pr-3 text-sm outline-none focus:border-amber"
           />
         </div>
 
@@ -285,59 +287,64 @@ export default function LibraryPage() {
               const f = e.dataTransfer.files?.[0];
               if (f) void handleUploadFile(f);
             }}
-            className="mt-8 rounded-2xl border-2 border-dashed border-border bg-surface/50 p-12 text-center"
+            className="mt-8 border border-dashed border-border bg-surface p-12 text-center"
           >
             <FileText className="mx-auto h-8 w-8 text-muted-foreground" />
-            <h2 className="mt-3 text-base font-semibold">Drop a PDF here to get started</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Know runs fast academic OCR via Datalab Marker, extracts figures & equations, and
-              builds a full-paper cached study workspace.
+            <h2 className="mt-3 text-base font-bold tracking-tight">Drop a PDF here to get started</h2>
+            <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-muted-foreground">
+              Know runs academic OCR via Datalab Marker, extracts figures &amp; equations into a
+              structured AST, and builds a full-paper cached study workspace.
             </p>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="mt-4 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-foreground"
+              className="mt-5 rounded-sm bg-amber px-4 py-2 text-xs font-semibold text-amber-foreground transition-colors hover:bg-amber-hover"
             >
               Choose PDF file
             </button>
           </div>
         ) : (
-          <div className="mt-6 grid gap-3">
-            {filtered.map((paper) => (
+          <div className="mt-6 divide-y divide-border border border-border bg-surface">
+            {filtered.map((paper, idx) => (
               <div
                 key={paper.id}
-                className="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface p-4 transition-colors hover:border-foreground/25"
+                className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-card"
               >
-                <Link href={`/paper/${paper.id}`} className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <h3 className="truncate text-sm font-semibold">{paper.title}</h3>
-                    {paper.isTrial && (
-                      <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium">
-                        24h Trial
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                    <span>{paper.pageCount} pages</span>
-                    {paper.status === "ready" ? (
-                      <span className="inline-flex items-center gap-1 text-success">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Ready
-                        {paper.stats
-                          ? ` • ${paper.stats.sectionCount} sections, ${paper.stats.equationCount} eqs, ${paper.stats.figureCount} figs`
-                          : ""}
-                      </span>
-                    ) : paper.status === "failed" ? (
-                      <span className="inline-flex items-center gap-1 text-destructive">
-                        <AlertCircle className="h-3.5 w-3.5" />
-                        {paper.error || "Processing failed"}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-primary">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        {paper.statusMessage || paper.status}
-                      </span>
-                    )}
+                <Link href={`/paper/${paper.id}`} className="flex min-w-0 flex-1 items-start gap-4">
+                  <span className="mt-0.5 hidden w-7 shrink-0 font-mono text-xs text-muted-foreground tabular-nums sm:inline-block">
+                    {String(idx + 1).padStart(2, "0")}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <h3 className="truncate text-sm font-semibold text-foreground">{paper.title}</h3>
+                      {paper.isTrial && (
+                        <span className="border border-amber-border bg-amber-wash px-1.5 py-0.5 font-mono text-[11px] font-medium uppercase text-foreground">
+                          24h Trial
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-muted-foreground tabular-nums">
+                      <span>{paper.pageCount} pp.</span>
+                      {paper.status === "ready" ? (
+                        <span className="inline-flex items-center gap-1 text-success">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Ready
+                          {paper.stats
+                            ? ` · ${paper.stats.sectionCount} sec · ${paper.stats.equationCount} eq · ${paper.stats.figureCount} fig`
+                            : ""}
+                        </span>
+                      ) : paper.status === "failed" ? (
+                        <span className="inline-flex items-center gap-1 text-destructive">
+                          <AlertCircle className="h-3.5 w-3.5" />
+                          {paper.error || "Processing failed"}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-blueprint dark:text-amber">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          {paper.statusMessage || paper.status}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </Link>
 
@@ -345,7 +352,8 @@ export default function LibraryPage() {
                   type="button"
                   onClick={() => void handleDelete(paper.id)}
                   title="Delete paper"
-                  className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                  aria-label={`Delete ${paper.title}`}
+                  className="rounded-sm p-2 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

@@ -269,10 +269,10 @@ export function AnalysisPane({
   return (
     <aside className="flex h-full flex-col border-l border-border bg-card">
       {/* Header: tabs + capability selector */}
-      <div className="border-b border-border bg-surface px-3 py-2">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Study Assistant
+      <div className="border-b border-border bg-surface px-3.5 py-2.5">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+            Study Margin
           </span>
           <CapabilitySelector
             tier={tier}
@@ -289,9 +289,9 @@ export function AnalysisPane({
                 key={tab.id}
                 type="button"
                 onClick={() => onTabChange(tab.id)}
-                className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`inline-flex shrink-0 items-center gap-1 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors ${
                   active
-                    ? "bg-primary text-primary-foreground"
+                    ? "bg-blueprint text-blueprint-foreground"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground"
                 }`}
               >
@@ -306,7 +306,7 @@ export function AnalysisPane({
       {/* Body */}
       <div className="flex-1 overflow-y-auto p-4">
         {analyzeError && (
-          <div className="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+          <div className="mb-3 border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
             {analyzeError}
           </div>
         )}
@@ -315,7 +315,7 @@ export function AnalysisPane({
         {activeTab === "selection" && (
           <div className="space-y-4">
             {!selectionState ? (
-              <div className="rounded-xl border border-dashed border-border p-6 text-center">
+              <div className="border border-dashed border-border p-6 text-center">
                 <Sparkles className="mx-auto h-6 w-6 text-muted-foreground" />
                 <p className="mt-2 text-sm font-medium">Highlight any passage or equation</p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -325,7 +325,7 @@ export function AnalysisPane({
               </div>
             ) : (
               <>
-                <div className="rounded-lg border border-border bg-muted/40 p-3">
+                <div className="rounded-sm border border-border bg-muted/40 p-3">
                   <div className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                     Selected ({selectionState.action.replace("_", " ")})
                   </div>
@@ -335,12 +335,12 @@ export function AnalysisPane({
                 </div>
 
                 {selectionState.error && (
-                  <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+                  <div className="rounded-sm border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
                     {selectionState.error}
                   </div>
                 )}
 
-                <div className="rounded-xl border border-border bg-surface p-4">
+                <div className="border border-border bg-surface p-4">
                   {(selectionState.final?.title || selectionState.partial?.title) && (
                     <h3 className="mb-2 text-sm font-semibold">
                       {selectionState.final?.title || selectionState.partial?.title}
@@ -369,12 +369,12 @@ export function AnalysisPane({
                     value={followUpInput}
                     onChange={(e) => setFollowUpInput(e.target.value)}
                     placeholder="Ask a follow-up on this passage…"
-                    className="flex-1 rounded-lg border border-input bg-background px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+                    className="flex-1 rounded-sm border border-input bg-background px-3 py-2 text-xs outline-none focus:border-amber"
                   />
                   <button
                     type="submit"
                     disabled={selectionState.streaming || !followUpInput.trim()}
-                    className="inline-flex items-center justify-center rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                    className="inline-flex items-center justify-center rounded-sm bg-amber px-3 py-2 text-xs font-semibold text-amber-foreground transition-colors hover:bg-amber-hover disabled:opacity-50"
                   >
                     <Send className="h-3.5 w-3.5" />
                   </button>
@@ -395,7 +395,7 @@ export function AnalysisPane({
                 type="button"
                 disabled={analyzingType === "summary"}
                 onClick={() => void runAnalysis("summary")}
-                className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                className="rounded-sm bg-amber px-3 py-1.5 text-xs font-semibold text-amber-foreground transition-colors hover:bg-amber-hover disabled:opacity-50"
               >
                 {analyzingType === "summary"
                   ? "Generating…"
@@ -408,12 +408,12 @@ export function AnalysisPane({
             {summary ? (
               <div className="space-y-4">
                 {summary.oneLiner && (
-                  <div className="rounded-xl border border-border bg-surface p-3.5 text-sm font-medium">
+                  <div className="border border-border bg-surface p-3.5 text-sm font-medium">
                     {summary.oneLiner}
                   </div>
                 )}
                 {summary.problemStatement && (
-                  <section className="rounded-xl border border-border bg-surface p-4">
+                  <section className="border border-border bg-surface p-4">
                     <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Problem
                     </h4>
@@ -424,7 +424,7 @@ export function AnalysisPane({
                   </section>
                 )}
                 {summary.coreMethod && (
-                  <section className="rounded-xl border border-border bg-surface p-4">
+                  <section className="border border-border bg-surface p-4">
                     <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Core Method
                     </h4>
@@ -435,7 +435,7 @@ export function AnalysisPane({
                   </section>
                 )}
                 {summary.keyResults && (
-                  <section className="rounded-xl border border-border bg-surface p-4">
+                  <section className="border border-border bg-surface p-4">
                     <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Key Results
                     </h4>
@@ -447,7 +447,7 @@ export function AnalysisPane({
                   </section>
                 )}
                 {summary.keyTakeaways && summary.keyTakeaways.length > 0 && (
-                  <section className="rounded-xl border border-border bg-surface p-4">
+                  <section className="border border-border bg-surface p-4">
                     <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Takeaways
                     </h4>
@@ -478,13 +478,13 @@ export function AnalysisPane({
                 type="button"
                 disabled={analyzingType === "pre_reading" || !hasFeature(tier, "pre_reading")}
                 onClick={() => void runAnalysis("pre_reading")}
-                className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                className="rounded-sm bg-amber px-3 py-1.5 text-xs font-semibold text-amber-foreground transition-colors hover:bg-amber-hover disabled:opacity-50"
               >
                 {analyzingType === "pre_reading" ? "Building…" : "Generate Prep"}
               </button>
             </div>
             {!hasFeature(tier, "pre_reading") ? (
-              <div className="rounded-xl border border-border bg-muted/40 p-4 text-xs text-muted-foreground">
+              <div className="border border-border bg-muted/40 p-4 text-xs text-muted-foreground">
                 Pre-Reading Prep is available on Scholar and Researcher plans.
               </div>
             ) : preReading ? (
@@ -507,7 +507,7 @@ export function AnalysisPane({
                       Prerequisites
                     </h4>
                     {preReading.prerequisites.map((p, i) => (
-                      <div key={i} className="rounded-lg border border-border bg-surface p-3">
+                      <div key={i} className="rounded-sm border border-border bg-surface p-3">
                         <div className="font-semibold">{p.topic}</div>
                         <p className="mt-1 text-muted-foreground">{p.whyItMatters}</p>
                         <p className="mt-1.5">{p.quickPrimer}</p>
@@ -520,7 +520,7 @@ export function AnalysisPane({
                     <h4 className="font-semibold uppercase tracking-wider text-muted-foreground">
                       Key Notation
                     </h4>
-                    <div className="divide-y divide-border rounded-lg border border-border bg-surface">
+                    <div className="divide-y divide-border rounded-sm border border-border bg-surface">
                       {preReading.keyNotation.map((n, i) => (
                         <div key={i} className="flex items-center gap-3 p-2.5">
                           <span
@@ -555,13 +555,13 @@ export function AnalysisPane({
                 type="button"
                 disabled={analyzingType === "assumptions" || !hasFeature(tier, "assumptions")}
                 onClick={() => void runAnalysis("assumptions")}
-                className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                className="rounded-sm bg-amber px-3 py-1.5 text-xs font-semibold text-amber-foreground transition-colors hover:bg-amber-hover disabled:opacity-50"
               >
                 {analyzingType === "assumptions" ? "Auditing…" : "Audit Assumptions"}
               </button>
             </div>
             {!hasFeature(tier, "assumptions") ? (
-              <div className="rounded-xl border border-border bg-muted/40 p-4 text-xs text-muted-foreground">
+              <div className="border border-border bg-muted/40 p-4 text-xs text-muted-foreground">
                 Assumptions Audit is available on Scholar and Researcher plans.
               </div>
             ) : assumptions ? (
@@ -572,7 +572,7 @@ export function AnalysisPane({
                       Explicit Assumptions
                     </h4>
                     {assumptions.explicitAssumptions.map((a, i) => (
-                      <div key={i} className="rounded-lg border border-border bg-surface p-3">
+                      <div key={i} className="rounded-sm border border-border bg-surface p-3">
                         <p className="font-medium">{a.statement}</p>
                         <p className="mt-1 text-muted-foreground">
                           If violated: {a.impactIfViolated}
@@ -587,10 +587,10 @@ export function AnalysisPane({
                       Implicit / Hidden Assumptions
                     </h4>
                     {assumptions.implicitAssumptions.map((a, i) => (
-                      <div key={i} className="rounded-lg border border-border bg-surface p-3">
+                      <div key={i} className="rounded-sm border border-border bg-surface p-3">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-medium">{a.statement}</span>
-                          <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] uppercase">
+                          <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] uppercase">
                             {a.severity}
                           </span>
                         </div>
@@ -629,13 +629,13 @@ export function AnalysisPane({
         {activeTab === "qa" && (
           <div className="flex h-full flex-col gap-3">
             {qaError && (
-              <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+              <div className="rounded-sm border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
                 {qaError}
               </div>
             )}
             <div className="flex-1 space-y-3">
               {qaTurns.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-border p-6 text-center">
+                <div className="border border-dashed border-border p-6 text-center">
                   <MessageSquare className="mx-auto h-6 w-6 text-muted-foreground" />
                   <p className="mt-2 text-sm font-medium">Ask anything about this paper</p>
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -646,10 +646,10 @@ export function AnalysisPane({
               ) : (
                 qaTurns.map((turn, idx) => (
                   <div key={idx} className="space-y-2">
-                    <div className="ml-6 rounded-xl bg-primary px-3.5 py-2.5 text-xs text-primary-foreground">
+                    <div className="ml-6 border border-blueprint-rule bg-blueprint px-3.5 py-2.5 text-xs font-medium text-blueprint-foreground">
                       {turn.q}
                     </div>
-                    <div className="rounded-xl border border-border bg-surface p-3.5">
+                    <div className="border border-border bg-surface p-3.5">
                       <RichContent
                         blocks={turn.answer.blocks}
                         citations={turn.answer.citations}
@@ -667,12 +667,12 @@ export function AnalysisPane({
                 value={qaInput}
                 onChange={(e) => setQaInput(e.target.value)}
                 placeholder="Ask about an equation, proof, or table…"
-                className="flex-1 rounded-lg border border-input bg-background px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+                className="flex-1 rounded-sm border border-input bg-background px-3 py-2 text-xs outline-none focus:border-amber"
               />
               <button
                 type="submit"
                 disabled={qaStreaming || !qaInput.trim()}
-                className="inline-flex items-center justify-center rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                className="inline-flex items-center justify-center rounded-sm bg-amber px-3 py-2 text-xs font-semibold text-amber-foreground transition-colors hover:bg-amber-hover disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5" />
               </button>
@@ -684,11 +684,11 @@ export function AnalysisPane({
         {activeTab === "figures" && (
           <div className="space-y-4">
             {!hasFeature(tier, "figures") ? (
-              <div className="rounded-xl border border-border bg-muted/40 p-4 text-xs text-muted-foreground">
+              <div className="border border-border bg-muted/40 p-4 text-xs text-muted-foreground">
                 Multimodal Figure Q&A is available on Scholar and Researcher plans.
               </div>
             ) : ast.figures.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+              <div className="border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
                 <ImageIcon className="mx-auto mb-2 h-6 w-6" />
                 No extracted figures found in this paper.
               </div>
@@ -700,9 +700,9 @@ export function AnalysisPane({
                       key={fig.id}
                       type="button"
                       onClick={() => onSelectFigureId(fig.id)}
-                      className={`rounded-md border px-2.5 py-1 text-xs font-medium ${
+                      className={`rounded-sm border px-2.5 py-1 text-xs font-medium ${
                         activeFigure?.id === fig.id
-                          ? "border-primary bg-primary text-primary-foreground"
+                          ? "border-primary bg-amber text-amber-foreground hover:bg-amber-hover transition-colors"
                           : "border-border bg-surface text-muted-foreground hover:text-foreground"
                       }`}
                     >
@@ -712,13 +712,13 @@ export function AnalysisPane({
                 </div>
 
                 {activeFigure && (
-                  <div className="space-y-3 rounded-xl border border-border bg-surface p-3.5">
+                  <div className="space-y-3 border border-border bg-surface p-3.5">
                     {figureUrls[activeFigure.id] && (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
                         src={figureUrls[activeFigure.id]}
                         alt={activeFigure.label}
-                        className="mx-auto max-h-60 rounded-md object-contain"
+                        className="mx-auto max-h-60 rounded-sm object-contain"
                       />
                     )}
                     <p className="text-xs text-muted-foreground">{activeFigure.caption}</p>
@@ -729,13 +729,13 @@ export function AnalysisPane({
                         value={figQuestion}
                         onChange={(e) => setFigQuestion(e.target.value)}
                         placeholder={`Ask about ${activeFigure.label}…`}
-                        className="flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                        className="flex-1 rounded-sm border border-input bg-background px-3 py-1.5 text-xs outline-none focus:border-amber"
                       />
                       <button
                         type="button"
                         disabled={figStreaming}
                         onClick={() => void askFigure(activeFigure.id, figQuestion)}
-                        className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                        className="rounded-sm bg-amber px-3 py-1.5 text-xs font-semibold text-amber-foreground transition-colors hover:bg-amber-hover disabled:opacity-50"
                       >
                         {figStreaming ? "Analyzing…" : "Analyze"}
                       </button>
@@ -744,15 +744,15 @@ export function AnalysisPane({
                 )}
 
                 {figError && (
-                  <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+                  <div className="rounded-sm border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
                     {figError}
                   </div>
                 )}
 
                 {figAnswer && (
-                  <div className="rounded-xl border border-border bg-surface p-4">
+                  <div className="border border-border bg-surface p-4">
                     {figAnswer.takeaway && (
-                      <div className="mb-3 rounded-lg bg-secondary/60 p-2.5 text-xs font-medium">
+                      <div className="mb-3 rounded-sm bg-secondary/60 p-2.5 text-xs font-medium">
                         Takeaway: {figAnswer.takeaway}
                       </div>
                     )}
@@ -773,19 +773,19 @@ export function AnalysisPane({
         {activeTab === "notes" && (
           <div className="space-y-4">
             {!hasFeature(tier, "notes") ? (
-              <div className="rounded-xl border border-border bg-muted/40 p-4 text-xs text-muted-foreground">
+              <div className="border border-border bg-muted/40 p-4 text-xs text-muted-foreground">
                 Sign up free to save permanent notes on this paper.
               </div>
             ) : (
               <>
-                <form onSubmit={(e) => void createNote(e)} className="space-y-2 rounded-xl border border-border bg-surface p-3">
+                <form onSubmit={(e) => void createNote(e)} className="space-y-2 border border-border bg-surface p-3">
                   <input
                     type="text"
                     required
                     value={noteTitle}
                     onChange={(e) => setNoteTitle(e.target.value)}
                     placeholder="Note title…"
-                    className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs font-medium outline-none focus:ring-2 focus:ring-ring"
+                    className="w-full rounded-sm border border-input bg-background px-2.5 py-1.5 text-xs font-medium outline-none focus:border-amber"
                   />
                   <textarea
                     required
@@ -793,12 +793,12 @@ export function AnalysisPane({
                     value={noteBody}
                     onChange={(e) => setNoteBody(e.target.value)}
                     placeholder="Write your note…"
-                    className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                    className="w-full rounded-sm border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:border-amber"
                   />
                   <button
                     type="submit"
                     disabled={savingNote}
-                    className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded-sm bg-amber px-3 py-1.5 text-xs font-semibold text-amber-foreground transition-colors hover:bg-amber-hover disabled:opacity-50"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     {savingNote ? "Saving…" : "Add Note"}
@@ -806,14 +806,14 @@ export function AnalysisPane({
                 </form>
 
                 {notes.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                  <div className="border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
                     <StickyNote className="mx-auto mb-2 h-5 w-5" />
                     No notes yet.
                   </div>
                 ) : (
                   <div className="space-y-2">
                     {notes.map((n) => (
-                      <div key={n.id} className="rounded-xl border border-border bg-surface p-3">
+                      <div key={n.id} className="border border-border bg-surface p-3">
                         <div className="flex items-start justify-between gap-2">
                           <h4 className="text-xs font-semibold">{n.title}</h4>
                           <button

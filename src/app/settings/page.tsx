@@ -13,16 +13,16 @@ function UsageMeter({ label, used, limit }: { label: string; used: number; limit
   const isUnlimited = limit === -1;
   const pct = isUnlimited || limit === 0 ? 0 : Math.min(100, Math.round((used / limit) * 100));
   return (
-    <div className="space-y-1">
-      <div className="flex justify-between text-xs">
+    <div className="space-y-1.5">
+      <div className="flex justify-between text-xs tabular-nums">
         <span className="text-muted-foreground">{label}</span>
-        <span className="font-medium">
+        <span className="font-mono font-medium text-foreground">
           {used} / {isUnlimited ? "∞" : limit}
         </span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+      <div className="h-1.5 overflow-hidden bg-muted">
         <div
-          className="h-full rounded-full bg-primary transition-all"
+          className="h-full bg-blueprint transition-all dark:bg-amber"
           style={{ width: `${isUnlimited ? 10 : pct}%` }}
         />
       </div>
@@ -86,9 +86,9 @@ export default function SettingsPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen flex-col">
+      <div className="flex min-h-screen flex-col bg-background text-foreground">
         <Navbar />
-        <main className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+        <main className="flex flex-1 items-center justify-center font-mono text-xs text-muted-foreground">
           Loading settings…
         </main>
       </div>
@@ -97,13 +97,13 @@ export default function SettingsPage() {
 
   if (!firebaseUser || !me) {
     return (
-      <div className="flex min-h-screen flex-col">
+      <div className="flex min-h-screen flex-col bg-background text-foreground">
         <Navbar />
-        <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6">
+        <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
           <p className="text-sm text-muted-foreground">Sign in to manage settings and billing.</p>
           <Link
             href="/sign-in"
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+            className="rounded-sm bg-amber px-4 py-2 text-sm font-semibold text-amber-foreground transition-colors hover:bg-amber-hover"
           >
             Sign in
           </Link>
@@ -115,39 +115,41 @@ export default function SettingsPage() {
   const isPaid = me.user.planTier !== "free" && !me.user.isAnonymous;
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <Navbar />
-      <main className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-4 py-8 sm:px-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Settings & Billing</h1>
-          <p className="mt-1 text-xs text-muted-foreground">
+      <main className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-4 py-10 sm:px-6">
+        <div className="border-b border-border pb-5">
+          <h1 className="text-2xl font-bold tracking-[-0.025em] sm:text-3xl">
+            Settings &amp; Billing
+          </h1>
+          <p className="mt-1 font-mono text-xs text-muted-foreground">
             {me.user.email || "Guest Trial Account"}
           </p>
         </div>
 
         {error && (
-          <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-xs text-destructive">
+          <div className="border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-xs text-destructive">
             {error}
           </div>
         )}
         {message && (
-          <div className="rounded-lg border border-success/40 bg-success/10 px-4 py-2.5 text-xs text-success">
+          <div className="border border-success/40 bg-success/10 px-4 py-2.5 text-xs text-success">
             {message}
           </div>
         )}
 
         {/* Plan & Stripe Billing */}
-        <section className="rounded-2xl border border-border bg-surface p-6">
+        <section className="border border-border bg-surface p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2">
-                <CreditCard className="h-4 w-4 text-muted-foreground" />
-                <h2 className="text-base font-semibold">Subscription</h2>
-                <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium capitalize">
+              <div className="flex items-center gap-2.5">
+                <CreditCard className="h-4 w-4 text-blueprint dark:text-amber" />
+                <h2 className="text-base font-bold tracking-tight">Subscription</h2>
+                <span className="border border-amber-border bg-amber-wash px-2 py-0.5 font-mono text-[11px] font-semibold uppercase text-foreground">
                   {me.limits.name}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1.5 text-xs text-muted-foreground">
                 {isPaid
                   ? `Status: ${me.user.subscriptionStatus || "active"}${
                       me.user.cancelAtPeriodEnd ? " (cancels at period end)" : ""
@@ -161,7 +163,7 @@ export default function SettingsPage() {
                 type="button"
                 disabled={busy === "portal"}
                 onClick={() => void openPortal()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3.5 py-2 text-xs font-medium hover:bg-accent disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-background px-3.5 py-2 text-xs font-semibold transition-colors hover:bg-accent disabled:opacity-50"
               >
                 Manage Billing
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -170,17 +172,19 @@ export default function SettingsPage() {
           </div>
 
           {!isPaid && !me.user.isAnonymous && (
-            <div className="mt-5 border-t border-border pt-5">
-              <div className="mb-3 flex items-center justify-between">
+            <div className="mt-6 border-t border-border pt-6">
+              <div className="mb-4 flex items-center justify-between">
                 <span className="text-xs font-medium text-muted-foreground">
-                  Choose a billing interval:
+                  Billing interval
                 </span>
-                <div className="inline-flex rounded-md border border-border bg-muted/50 p-0.5 text-xs">
+                <div className="inline-flex border border-border bg-background p-0.5 text-xs">
                   <button
                     type="button"
                     onClick={() => setInterval("month")}
-                    className={`rounded px-2.5 py-1 ${
-                      interval === "month" ? "bg-surface font-medium" : "text-muted-foreground"
+                    className={`px-2.5 py-1 transition-colors ${
+                      interval === "month"
+                        ? "bg-blueprint font-semibold text-blueprint-foreground"
+                        : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     Monthly
@@ -188,8 +192,10 @@ export default function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => setInterval("year")}
-                    className={`rounded px-2.5 py-1 ${
-                      interval === "year" ? "bg-surface font-medium" : "text-muted-foreground"
+                    className={`px-2.5 py-1 transition-colors ${
+                      interval === "year"
+                        ? "bg-blueprint font-semibold text-blueprint-foreground"
+                        : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     Annual (-20%)
@@ -197,7 +203,7 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2">
                 {(["scholar", "researcher"] as const).map((tierKey) => {
                   const t = TIERS[tierKey];
                   const price =
@@ -207,20 +213,28 @@ export default function SettingsPage() {
                   return (
                     <div
                       key={tierKey}
-                      className="flex flex-col justify-between rounded-xl border border-border bg-card p-4"
+                      className="flex flex-col justify-between border border-border bg-card p-4"
                     >
                       <div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm font-semibold">{t.name}</span>
-                          <span className="text-xs font-medium text-muted-foreground">{price}</span>
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-sm font-bold">{t.name}</span>
+                          <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
+                            {price}
+                          </span>
                         </div>
-                        <p className="mt-1 text-xs text-muted-foreground">{t.summary}</p>
+                        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                          {t.summary}
+                        </p>
                       </div>
                       <button
                         type="button"
                         disabled={busy === tierKey}
                         onClick={() => void openCheckout(tierKey)}
-                        className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-primary py-2 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                        className={`mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-sm py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                          tierKey === "scholar"
+                            ? "bg-amber text-amber-foreground hover:bg-amber-hover"
+                            : "bg-blueprint text-blueprint-foreground hover:bg-blueprint-deep"
+                        }`}
                       >
                         <Sparkles className="h-3.5 w-3.5" />
                         {busy === tierKey ? "Opening Stripe…" : `Upgrade to ${t.name}`}
@@ -234,9 +248,14 @@ export default function SettingsPage() {
         </section>
 
         {/* Daily Quotas */}
-        <section className="rounded-2xl border border-border bg-surface p-6">
-          <h2 className="text-base font-semibold">Usage Today ({me.usage.date} UTC)</h2>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <section className="border border-border bg-surface p-6">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-base font-bold tracking-tight">Usage Today</h2>
+            <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+              {me.usage.date} UTC
+            </span>
+          </div>
+          <div className="mt-5 grid gap-5 sm:grid-cols-2">
             <UsageMeter label="Library Papers" used={me.usage.paperCount} limit={me.limits.maxPapers} />
             <UsageMeter label="Total Daily AI Calls" used={me.usage.totalCalls} limit={me.limits.dailyTotalCalls} />
             <UsageMeter label="Fast Calls" used={me.usage.fastCalls} limit={me.limits.capabilityDaily.fast} />
@@ -246,13 +265,13 @@ export default function SettingsPage() {
         </section>
 
         {/* Study Preferences */}
-        <section className="rounded-2xl border border-border bg-surface p-6">
-          <h2 className="text-base font-semibold">Study Preferences</h2>
+        <section className="border border-border bg-surface p-6">
+          <h2 className="text-base font-bold tracking-tight">Study Preferences</h2>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
             <div>
               <div className="text-sm font-medium">Default Reasoning Level</div>
-              <p className="text-xs text-muted-foreground">
-                Applied automatically to selection explanations, summaries, and Q&A.
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Applied automatically to selection explanations, summaries, and Q&amp;A.
               </p>
             </div>
             <CapabilitySelector

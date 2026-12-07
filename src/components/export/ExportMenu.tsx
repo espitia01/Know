@@ -27,35 +27,35 @@ export function ExportMenu({ paperId, paperTitle, tier }: ExportMenuProps) {
   }> = [
     {
       format: "pptx",
-      label: "Slide Deck (.pptx)",
+      label: "Slide Deck",
       ext: "pptx",
       icon: Presentation,
       locked: !hasFeature(tier, "export_pptx"),
     },
     {
       format: "latex",
-      label: "LaTeX Guide (.tex)",
+      label: "LaTeX Guide",
       ext: "tex",
       icon: FileCode2,
       locked: !hasFeature(tier, "export_latex"),
     },
     {
       format: "markdown",
-      label: "Study Markdown (.md)",
+      label: "Study Markdown",
       ext: "md",
       icon: FileText,
       locked: false,
     },
     {
       format: "html",
-      label: "Printable PDF/HTML",
+      label: "Printable HTML",
       ext: "html",
       icon: Printer,
       locked: false,
     },
     {
       format: "bibtex",
-      label: "BibTeX (.bib)",
+      label: "BibTeX Citation",
       ext: "bib",
       icon: FileCode2,
       locked: !hasFeature(tier, "bibtex"),
@@ -109,7 +109,8 @@ export function ExportMenu({ paperId, paperTitle, tier }: ExportMenuProps) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+        aria-expanded={open}
+        className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-background px-2.5 py-1 text-foreground transition-colors hover:bg-accent"
       >
         {busyFormat ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -120,9 +121,9 @@ export function ExportMenu({ paperId, paperTitle, tier }: ExportMenuProps) {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-1.5 w-56 rounded-xl border border-border bg-surface p-1.5 shadow-lg">
+        <div className="absolute right-0 top-full z-50 mt-1.5 w-60 border border-border bg-surface p-1 shadow-[0_10px_28px_rgba(12,22,48,0.18)]">
           {error && (
-            <div className="mb-1 rounded-md bg-destructive/10 px-2 py-1 text-[11px] text-destructive">
+            <div className="mb-1 border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
               {error}
             </div>
           )}
@@ -134,13 +135,16 @@ export function ExportMenu({ paperId, paperTitle, tier }: ExportMenuProps) {
                 type="button"
                 disabled={item.locked || busyFormat !== null}
                 onClick={() => void handleExport(item.format, item.ext)}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex w-full items-center justify-between px-2.5 py-2 text-left text-xs transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <span className="flex items-center gap-2">
                   <Icon className="h-3.5 w-3.5 text-muted-foreground" />
-                  {item.label}
+                  <span className="font-medium text-foreground">{item.label}</span>
                 </span>
-                {item.locked && <Lock className="h-3 w-3 text-muted-foreground" />}
+                <span className="flex items-center gap-1.5 font-mono text-[11px] uppercase text-muted-foreground">
+                  .{item.ext}
+                  {item.locked && <Lock className="h-3 w-3" />}
+                </span>
               </button>
             );
           })}
