@@ -1,0 +1,87 @@
+import { NextResponse } from "next/server";
+import { ZodError, type ZodType } from "zod";
+import { AuthError } from "@/lib/server/auth";
+
+export class ApiHttpError extends Error {
+  status: number;
+  code: string;
+  details?: Record<string, unknown>;
+
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: Record<string, unknown>
+  ) {
+    super(message);
+    this.name = "ApiHttpError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export function jsonOk<T>(data: T, status = 200): NextResponse {
+  return NextResponse.json(data, { status });
+}
+
+export function jsonError(
+  status: number,
+  code: string,
+  message: string,
+  details?: Record<string, unknown>
+): NextResponse {
+  return NextResponse.json(
+    {
+      error: {
+        code,
+        message,
+        ...(details ? { details } : {}),
+      },
+    },
+    { status }
+  );
+}
+
+export async function parseJsonBody<T>(req: Request, schema: ZodType<T>): Promise<T> {
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    throw new ApiHttpError(400, "invalid_json", "Request body must be valid JSON.");
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    throw new ApiHttpError(400, "validation_error", "Invalid request parameters.", {
+      issues: parsed.error.issues.map((i) => ({
+        path: i.path.join("."),
+        message: i.message,
+      })),
+    });
+  }
+  return parsed.data;
+}
+
+export function handleRouteError(err: unknown): NextResponse {
+  if (err instanceof ApiHttpError) {
+    return jsonError(err.status, err.code, err.message, err.details);
+  }
+  if (err instanceof AuthError) {
+    return jsonError(err.status, err.code, err.message);
+  }
+  if (err instanceof ZodError) {
+    return jsonError(400, "validation_error", "Invalid request parameters.", {
+      issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+    });
+  }
+  console.error("[api] unhandled error:", err);
+  return jsonError(500, "internal_error", "An unexpected error occurred.");
+}
+
+export function extractClientIp(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) {
+    return forwarded.split(",")[0]?.trim() || "unknown";
+  }
+  return req.headers.get("x-real-ip")?.trim() || "unknown";
+}

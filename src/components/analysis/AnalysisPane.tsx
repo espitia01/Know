@@ -1,0 +1,841 @@
+"use client";
+
+import { useState } from "react";
+import {
+  BookOpen,
+  Compass,
+  Image as ImageIcon,
+  Lock,
+  MessageSquare,
+  Plus,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  StickyNote,
+  Trash2,
+} from "lucide-react";
+import { apiFetch, apiStream, ClientApiError } from "@/lib/client/api";
+import { hasFeature, type Capability, type EffectiveTier } from "@/lib/billing/tiers";
+import type { PaperAST } from "@/lib/paper/schema";
+import type {
+  AssumptionsAnalysis,
+  CitationRef,
+  DerivationExercise,
+  FigureAnalysis,
+  PreReadingAnalysis,
+  StudyAnswer,
+  SummaryAnalysis,
+} from "@/lib/server/ai/schemas";
+import { CapabilitySelector } from "@/components/analysis/CapabilitySelector";
+import { PracticePanel } from "@/components/analysis/PracticePanel";
+import { RichContent, renderKatexSafe } from "@/components/analysis/RichContent";
+
+export type AnalysisTab =
+  | "selection"
+  | "summary"
+  | "pre_reading"
+  | "assumptions"
+  | "practice"
+  | "qa"
+  | "figures"
+  | "notes";
+
+export interface SelectionState {
+  threadId?: string;
+  selectedText: string;
+  action: "explain" | "derive" | "skipped_steps" | "follow_up";
+  streaming: boolean;
+  partial?: Partial<StudyAnswer>;
+  final?: StudyAnswer;
+  error?: string;
+}
+
+export interface NoteItem {
+  id: string;
+  title: string;
+  content: string;
+  anchor?: { quote?: string; sectionId?: string; page?: number } | null;
+  updatedAt?: number;
+}
+
+interface AnalysisPaneProps {
+  paperId: string;
+  ast: PaperAST;
+  figureUrls: Record<string, string>;
+  tier: EffectiveTier;
+  activeTab: AnalysisTab;
+  onTabChange: (tab: AnalysisTab) => void;
+  capability: Capability;
+  onCapabilityChange: (next: Capability) => void;
+  selectionState: SelectionState | null;
+  onFollowUpSelection: (question: string) => Promise<void>;
+  initialAnalyses: Record<string, { structured?: unknown }>;
+  initialNotes: NoteItem[];
+  selectedFigureId: string | null;
+  onSelectFigureId: (id: string | null) => void;
+  onNavigateCitation: (citation: CitationRef) => void;
+  onRefreshUsage: () => Promise<void>;
+}
+
+const TABS: Array<{
+  id: AnalysisTab;
+  label: string;
+  feature?: "pre_reading" | "assumptions" | "derivation" | "figures" | "notes";
+}> = [
+  { id: "selection", label: "Selection" },
+  { id: "summary", label: "Summary" },
+  { id: "pre_reading", label: "Prep", feature: "pre_reading" },
+  { id: "assumptions", label: "Assumptions", feature: "assumptions" },
+  { id: "practice", label: "Practice", feature: "derivation" },
+  { id: "qa", label: "Q&A" },
+  { id: "figures", label: "Figures", feature: "figures" },
+  { id: "notes", label: "Notes", feature: "notes" },
+];
+
+export function AnalysisPane({
+  paperId,
+  ast,
+  figureUrls,
+  tier,
+  activeTab,
+  onTabChange,
+  capability,
+  onCapabilityChange,
+  selectionState,
+  onFollowUpSelection,
+  initialAnalyses,
+  initialNotes,
+  selectedFigureId,
+  onSelectFigureId,
+  onNavigateCitation,
+  onRefreshUsage,
+}: AnalysisPaneProps) {
+  const [followUpInput, setFollowUpInput] = useState("");
+  const [qaInput, setQaInput] = useState("");
+  const [qaThreadId, setQaThreadId] = useState<string | undefined>();
+  const [qaStreaming, setQaStreaming] = useState(false);
+  const [qaTurns, setQaTurns] = useState<Array<{ q: string; answer: Partial<StudyAnswer>; streaming?: boolean }>>([]);
+  const [qaError, setQaError] = useState<string | null>(null);
+
+  // Paper-level analyses state
+  const [summary, setSummary] = useState<Partial<SummaryAnalysis> | null>(
+    (initialAnalyses.summary?.structured as SummaryAnalysis | undefined) ?? null
+  );
+  const [preReading, setPreReading] = useState<Partial<PreReadingAnalysis> | null>(
+    (initialAnalyses.pre_reading?.structured as PreReadingAnalysis | undefined) ?? null
+  );
+  const [assumptions, setAssumptions] = useState<Partial<AssumptionsAnalysis> | null>(
+    (initialAnalyses.assumptions?.structured as AssumptionsAnalysis | undefined) ?? null
+  );
+  const [analyzingType, setAnalyzingType] = useState<string | null>(null);
+  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+
+  // Figure Q&A state
+  const [figQuestion, setFigQuestion] = useState("");
+  const [figStreaming, setFigStreaming] = useState(false);
+  const [figAnswer, setFigAnswer] = useState<Partial<FigureAnalysis> | null>(null);
+  const [figError, setFigError] = useState<string | null>(null);
+
+  // Notes state
+  const [notes, setNotes] = useState<NoteItem[]>(initialNotes);
+  const [noteTitle, setNoteTitle] = useState("");
+  const [noteBody, setNoteBody] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
+
+  const runAnalysis = async (type: "summary" | "pre_reading" | "assumptions") => {
+    setAnalyzingType(type);
+    setAnalyzeError(null);
+    try {
+      await apiStream<Record<string, unknown>, Record<string, unknown>>(
+        `/api/v1/papers/${paperId}/stream/analyze`,
+        { type, capability },
+        {
+          onPartial: (p) => {
+            if (type === "summary") setSummary(p as Partial<SummaryAnalysis>);
+            else if (type === "pre_reading") setPreReading(p as Partial<PreReadingAnalysis>);
+            else setAssumptions(p as Partial<AssumptionsAnalysis>);
+          },
+          onFinal: (f) => {
+            if (type === "summary") setSummary(f.output as SummaryAnalysis);
+            else if (type === "pre_reading") setPreReading(f.output as PreReadingAnalysis);
+            else setAssumptions(f.output as AssumptionsAnalysis);
+          },
+          onError: (err) => setAnalyzeError(err.message),
+        }
+      );
+      await onRefreshUsage();
+    } catch (err) {
+      setAnalyzeError(err instanceof ClientApiError ? err.message : "Analysis failed.");
+    } finally {
+      setAnalyzingType(null);
+    }
+  };
+
+  const askQa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = qaInput.trim();
+    if (!q || qaStreaming) return;
+    setQaInput("");
+    setQaError(null);
+    setQaStreaming(true);
+
+    const turnIdx = qaTurns.length;
+    setQaTurns((prev) => [...prev, { q, answer: {}, streaming: true }]);
+
+    try {
+      await apiStream<Partial<StudyAnswer>, StudyAnswer>(
+        `/api/v1/papers/${paperId}/stream/qa`,
+        { question: q, threadId: qaThreadId, capability },
+        {
+          onMeta: (m) => {
+            if (typeof m.threadId === "string") setQaThreadId(m.threadId);
+          },
+          onPartial: (p) => {
+            setQaTurns((prev) =>
+              prev.map((t, i) => (i === turnIdx ? { ...t, answer: p, streaming: true } : t))
+            );
+          },
+          onFinal: (f) => {
+            setQaTurns((prev) =>
+              prev.map((t, i) => (i === turnIdx ? { ...t, answer: f.output, streaming: false } : t))
+            );
+          },
+          onError: (err) => setQaError(err.message),
+        }
+      );
+      await onRefreshUsage();
+    } catch (err) {
+      setQaError(err instanceof ClientApiError ? err.message : "Question failed.");
+      setQaTurns((prev) =>
+        prev.map((t, i) => (i === turnIdx ? { ...t, streaming: false } : t))
+      );
+    } finally {
+      setQaStreaming(false);
+    }
+  };
+
+  const askFigure = async (figureId: string, question?: string) => {
+    setFigStreaming(true);
+    setFigError(null);
+    setFigAnswer({});
+    try {
+      await apiStream<Partial<FigureAnalysis>, FigureAnalysis>(
+        `/api/v1/papers/${paperId}/stream/figure`,
+        {
+          figureId,
+          question: question?.trim() || undefined,
+          capability: capability === "fast" ? "balanced" : capability,
+        },
+        {
+          onPartial: (p) => setFigAnswer(p),
+          onFinal: (f) => setFigAnswer(f.output),
+          onError: (err) => setFigError(err.message),
+        }
+      );
+      setFigQuestion("");
+      await onRefreshUsage();
+    } catch (err) {
+      setFigError(err instanceof ClientApiError ? err.message : "Figure analysis failed.");
+    } finally {
+      setFigStreaming(false);
+    }
+  };
+
+  const createNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noteTitle.trim() || !noteBody.trim()) return;
+    setSavingNote(true);
+    try {
+      const created = await apiFetch<NoteItem>(`/api/v1/papers/${paperId}/notes`, {
+        method: "POST",
+        body: JSON.stringify({ title: noteTitle.trim(), content: noteBody.trim() }),
+      });
+      setNotes((prev) => [created, ...prev]);
+      setNoteTitle("");
+      setNoteBody("");
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  const deleteNote = async (noteId: string) => {
+    await apiFetch(`/api/v1/papers/${paperId}/notes/${noteId}`, { method: "DELETE" });
+    setNotes((prev) => prev.filter((n) => n.id !== noteId));
+  };
+
+  const activeFigure =
+    ast.figures.find((f) => f.id === selectedFigureId) ?? ast.figures[0] ?? null;
+
+  return (
+    <aside className="flex h-full flex-col border-l border-border bg-card">
+      {/* Header: tabs + capability selector */}
+      <div className="border-b border-border bg-surface px-3 py-2">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Study Assistant
+          </span>
+          <CapabilitySelector
+            tier={tier}
+            value={capability}
+            onChange={onCapabilityChange}
+          />
+        </div>
+        <div className="flex gap-1 overflow-x-auto pb-0.5">
+          {TABS.map((tab) => {
+            const locked = tab.feature ? !hasFeature(tier, tab.feature) : false;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onTabChange(tab.id)}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  active
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                }`}
+              >
+                {tab.label}
+                {locked && <Lock className="h-3 w-3 opacity-70" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Body */}
+      <div className="flex-1 overflow-y-auto p-4">
+        {analyzeError && (
+          <div className="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+            {analyzeError}
+          </div>
+        )}
+
+        {/* SELECTION TAB */}
+        {activeTab === "selection" && (
+          <div className="space-y-4">
+            {!selectionState ? (
+              <div className="rounded-xl border border-dashed border-border p-6 text-center">
+                <Sparkles className="mx-auto h-6 w-6 text-muted-foreground" />
+                <p className="mt-2 text-sm font-medium">Highlight any passage or equation</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Select text in the reader to explain intuition, derive formulas step-by-step, or
+                  fill skipped algebraic steps with automatic equation & figure cross-references.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="rounded-lg border border-border bg-muted/40 p-3">
+                  <div className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                    Selected ({selectionState.action.replace("_", " ")})
+                  </div>
+                  <p className="line-clamp-4 text-xs text-foreground/85 italic">
+                    &ldquo;{selectionState.selectedText}&rdquo;
+                  </p>
+                </div>
+
+                {selectionState.error && (
+                  <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+                    {selectionState.error}
+                  </div>
+                )}
+
+                <div className="rounded-xl border border-border bg-surface p-4">
+                  {(selectionState.final?.title || selectionState.partial?.title) && (
+                    <h3 className="mb-2 text-sm font-semibold">
+                      {selectionState.final?.title || selectionState.partial?.title}
+                    </h3>
+                  )}
+                  <RichContent
+                    blocks={selectionState.final?.blocks ?? selectionState.partial?.blocks}
+                    citations={selectionState.final?.citations ?? selectionState.partial?.citations}
+                    streaming={selectionState.streaming}
+                    onNavigateCitation={onNavigateCitation}
+                  />
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const q = followUpInput.trim();
+                    if (!q || selectionState.streaming) return;
+                    setFollowUpInput("");
+                    void onFollowUpSelection(q);
+                  }}
+                  className="flex gap-2"
+                >
+                  <input
+                    type="text"
+                    value={followUpInput}
+                    onChange={(e) => setFollowUpInput(e.target.value)}
+                    placeholder="Ask a follow-up on this passage…"
+                    className="flex-1 rounded-lg border border-input bg-background px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+                  />
+                  <button
+                    type="submit"
+                    disabled={selectionState.streaming || !followUpInput.trim()}
+                    className="inline-flex items-center justify-center rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* SUMMARY TAB */}
+        {activeTab === "summary" && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+                <BookOpen className="h-4 w-4" /> Structured Summary
+              </h3>
+              <button
+                type="button"
+                disabled={analyzingType === "summary"}
+                onClick={() => void runAnalysis("summary")}
+                className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
+              >
+                {analyzingType === "summary"
+                  ? "Generating…"
+                  : summary
+                    ? "Regenerate"
+                    : "Generate Summary"}
+              </button>
+            </div>
+
+            {summary ? (
+              <div className="space-y-4">
+                {summary.oneLiner && (
+                  <div className="rounded-xl border border-border bg-surface p-3.5 text-sm font-medium">
+                    {summary.oneLiner}
+                  </div>
+                )}
+                {summary.problemStatement && (
+                  <section className="rounded-xl border border-border bg-surface p-4">
+                    <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Problem
+                    </h4>
+                    <RichContent
+                      blocks={summary.problemStatement}
+                      onNavigateCitation={onNavigateCitation}
+                    />
+                  </section>
+                )}
+                {summary.coreMethod && (
+                  <section className="rounded-xl border border-border bg-surface p-4">
+                    <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Core Method
+                    </h4>
+                    <RichContent
+                      blocks={summary.coreMethod}
+                      onNavigateCitation={onNavigateCitation}
+                    />
+                  </section>
+                )}
+                {summary.keyResults && (
+                  <section className="rounded-xl border border-border bg-surface p-4">
+                    <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Key Results
+                    </h4>
+                    <RichContent
+                      blocks={summary.keyResults}
+                      citations={summary.citations}
+                      onNavigateCitation={onNavigateCitation}
+                    />
+                  </section>
+                )}
+                {summary.keyTakeaways && summary.keyTakeaways.length > 0 && (
+                  <section className="rounded-xl border border-border bg-surface p-4">
+                    <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Takeaways
+                    </h4>
+                    <ul className="list-disc space-y-1.5 pl-4 text-xs">
+                      {summary.keyTakeaways.map((t, i) => (
+                        <li key={i}>{t}</li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Generate a full-paper summary grounded in equations, figures, and sections.
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* PRE-READING TAB */}
+        {activeTab === "pre_reading" && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+                <Compass className="h-4 w-4" /> Pre-Reading Prep
+              </h3>
+              <button
+                type="button"
+                disabled={analyzingType === "pre_reading" || !hasFeature(tier, "pre_reading")}
+                onClick={() => void runAnalysis("pre_reading")}
+                className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
+              >
+                {analyzingType === "pre_reading" ? "Building…" : "Generate Prep"}
+              </button>
+            </div>
+            {!hasFeature(tier, "pre_reading") ? (
+              <div className="rounded-xl border border-border bg-muted/40 p-4 text-xs text-muted-foreground">
+                Pre-Reading Prep is available on Scholar and Researcher plans.
+              </div>
+            ) : preReading ? (
+              <div className="space-y-4 text-xs">
+                <div className="flex gap-2">
+                  {preReading.difficulty && (
+                    <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5 capitalize font-medium">
+                      {preReading.difficulty}
+                    </span>
+                  )}
+                  {preReading.estimatedMinutes && (
+                    <span className="rounded-full border border-border bg-secondary px-2.5 py-0.5">
+                      ~{preReading.estimatedMinutes} min read
+                    </span>
+                  )}
+                </div>
+                {preReading.prerequisites && preReading.prerequisites.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="font-semibold uppercase tracking-wider text-muted-foreground">
+                      Prerequisites
+                    </h4>
+                    {preReading.prerequisites.map((p, i) => (
+                      <div key={i} className="rounded-lg border border-border bg-surface p-3">
+                        <div className="font-semibold">{p.topic}</div>
+                        <p className="mt-1 text-muted-foreground">{p.whyItMatters}</p>
+                        <p className="mt-1.5">{p.quickPrimer}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {preReading.keyNotation && preReading.keyNotation.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="font-semibold uppercase tracking-wider text-muted-foreground">
+                      Key Notation
+                    </h4>
+                    <div className="divide-y divide-border rounded-lg border border-border bg-surface">
+                      {preReading.keyNotation.map((n, i) => (
+                        <div key={i} className="flex items-center gap-3 p-2.5">
+                          <span
+                            className="min-w-12 text-center"
+                            dangerouslySetInnerHTML={{
+                              __html: renderKatexSafe(n.symbolTex || "", false),
+                            }}
+                          />
+                          <span>{n.meaning}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Get prerequisite primers, a notation glossary, and a section-by-section reading roadmap.
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* ASSUMPTIONS TAB */}
+        {activeTab === "assumptions" && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+                <ShieldAlert className="h-4 w-4" /> Assumptions Audit
+              </h3>
+              <button
+                type="button"
+                disabled={analyzingType === "assumptions" || !hasFeature(tier, "assumptions")}
+                onClick={() => void runAnalysis("assumptions")}
+                className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
+              >
+                {analyzingType === "assumptions" ? "Auditing…" : "Audit Assumptions"}
+              </button>
+            </div>
+            {!hasFeature(tier, "assumptions") ? (
+              <div className="rounded-xl border border-border bg-muted/40 p-4 text-xs text-muted-foreground">
+                Assumptions Audit is available on Scholar and Researcher plans.
+              </div>
+            ) : assumptions ? (
+              <div className="space-y-4 text-xs">
+                {assumptions.explicitAssumptions && assumptions.explicitAssumptions.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="font-semibold uppercase tracking-wider text-muted-foreground">
+                      Explicit Assumptions
+                    </h4>
+                    {assumptions.explicitAssumptions.map((a, i) => (
+                      <div key={i} className="rounded-lg border border-border bg-surface p-3">
+                        <p className="font-medium">{a.statement}</p>
+                        <p className="mt-1 text-muted-foreground">
+                          If violated: {a.impactIfViolated}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {assumptions.implicitAssumptions && assumptions.implicitAssumptions.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="font-semibold uppercase tracking-wider text-muted-foreground">
+                      Implicit / Hidden Assumptions
+                    </h4>
+                    {assumptions.implicitAssumptions.map((a, i) => (
+                      <div key={i} className="rounded-lg border border-border bg-surface p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium">{a.statement}</span>
+                          <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] uppercase">
+                            {a.severity}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-muted-foreground">{a.reasoning}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Surface explicit and hidden mathematical or experimental assumptions in this paper.
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* PRACTICE (DERIVATION EXERCISES) TAB */}
+        {activeTab === "practice" && (
+          <PracticePanel
+            paperId={paperId}
+            ast={ast}
+            tier={tier}
+            capability={capability}
+            initialExercise={
+              (initialAnalyses.derivation_exercise?.structured as
+                | DerivationExercise
+                | undefined) ?? null
+            }
+            onNavigateCitation={onNavigateCitation}
+            onRefreshUsage={onRefreshUsage}
+          />
+        )}
+
+        {/* Q&A TAB */}
+        {activeTab === "qa" && (
+          <div className="flex h-full flex-col gap-3">
+            {qaError && (
+              <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+                {qaError}
+              </div>
+            )}
+            <div className="flex-1 space-y-3">
+              {qaTurns.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border p-6 text-center">
+                  <MessageSquare className="mx-auto h-6 w-6 text-muted-foreground" />
+                  <p className="mt-2 text-sm font-medium">Ask anything about this paper</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Answers use full-paper prompt caching with clickable citations and clearly
+                    separated prerequisite background callouts.
+                  </p>
+                </div>
+              ) : (
+                qaTurns.map((turn, idx) => (
+                  <div key={idx} className="space-y-2">
+                    <div className="ml-6 rounded-xl bg-primary px-3.5 py-2.5 text-xs text-primary-foreground">
+                      {turn.q}
+                    </div>
+                    <div className="rounded-xl border border-border bg-surface p-3.5">
+                      <RichContent
+                        blocks={turn.answer.blocks}
+                        citations={turn.answer.citations}
+                        streaming={turn.streaming}
+                        onNavigateCitation={onNavigateCitation}
+                      />
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            <form onSubmit={(e) => void askQa(e)} className="sticky bottom-0 flex gap-2 bg-card pt-2">
+              <input
+                type="text"
+                value={qaInput}
+                onChange={(e) => setQaInput(e.target.value)}
+                placeholder="Ask about an equation, proof, or table…"
+                className="flex-1 rounded-lg border border-input bg-background px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+              />
+              <button
+                type="submit"
+                disabled={qaStreaming || !qaInput.trim()}
+                className="inline-flex items-center justify-center rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground disabled:opacity-50"
+              >
+                <Send className="h-3.5 w-3.5" />
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* FIGURES TAB */}
+        {activeTab === "figures" && (
+          <div className="space-y-4">
+            {!hasFeature(tier, "figures") ? (
+              <div className="rounded-xl border border-border bg-muted/40 p-4 text-xs text-muted-foreground">
+                Multimodal Figure Q&A is available on Scholar and Researcher plans.
+              </div>
+            ) : ast.figures.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                <ImageIcon className="mx-auto mb-2 h-6 w-6" />
+                No extracted figures found in this paper.
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap gap-1.5">
+                  {ast.figures.map((fig) => (
+                    <button
+                      key={fig.id}
+                      type="button"
+                      onClick={() => onSelectFigureId(fig.id)}
+                      className={`rounded-md border px-2.5 py-1 text-xs font-medium ${
+                        activeFigure?.id === fig.id
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-surface text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {fig.label}
+                    </button>
+                  ))}
+                </div>
+
+                {activeFigure && (
+                  <div className="space-y-3 rounded-xl border border-border bg-surface p-3.5">
+                    {figureUrls[activeFigure.id] && (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={figureUrls[activeFigure.id]}
+                        alt={activeFigure.label}
+                        className="mx-auto max-h-60 rounded-md object-contain"
+                      />
+                    )}
+                    <p className="text-xs text-muted-foreground">{activeFigure.caption}</p>
+
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={figQuestion}
+                        onChange={(e) => setFigQuestion(e.target.value)}
+                        placeholder={`Ask about ${activeFigure.label}…`}
+                        className="flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                      />
+                      <button
+                        type="button"
+                        disabled={figStreaming}
+                        onClick={() => void askFigure(activeFigure.id, figQuestion)}
+                        className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                      >
+                        {figStreaming ? "Analyzing…" : "Analyze"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {figError && (
+                  <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+                    {figError}
+                  </div>
+                )}
+
+                {figAnswer && (
+                  <div className="rounded-xl border border-border bg-surface p-4">
+                    {figAnswer.takeaway && (
+                      <div className="mb-3 rounded-lg bg-secondary/60 p-2.5 text-xs font-medium">
+                        Takeaway: {figAnswer.takeaway}
+                      </div>
+                    )}
+                    <RichContent
+                      blocks={figAnswer.blocks}
+                      citations={figAnswer.citations}
+                      streaming={figStreaming}
+                      onNavigateCitation={onNavigateCitation}
+                    />
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* NOTES TAB */}
+        {activeTab === "notes" && (
+          <div className="space-y-4">
+            {!hasFeature(tier, "notes") ? (
+              <div className="rounded-xl border border-border bg-muted/40 p-4 text-xs text-muted-foreground">
+                Sign up free to save permanent notes on this paper.
+              </div>
+            ) : (
+              <>
+                <form onSubmit={(e) => void createNote(e)} className="space-y-2 rounded-xl border border-border bg-surface p-3">
+                  <input
+                    type="text"
+                    required
+                    value={noteTitle}
+                    onChange={(e) => setNoteTitle(e.target.value)}
+                    placeholder="Note title…"
+                    className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs font-medium outline-none focus:ring-2 focus:ring-ring"
+                  />
+                  <textarea
+                    required
+                    rows={3}
+                    value={noteBody}
+                    onChange={(e) => setNoteBody(e.target.value)}
+                    placeholder="Write your note…"
+                    className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingNote}
+                    className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {savingNote ? "Saving…" : "Add Note"}
+                  </button>
+                </form>
+
+                {notes.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                    <StickyNote className="mx-auto mb-2 h-5 w-5" />
+                    No notes yet.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {notes.map((n) => (
+                      <div key={n.id} className="rounded-xl border border-border bg-surface p-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <h4 className="text-xs font-semibold">{n.title}</h4>
+                          <button
+                            type="button"
+                            onClick={() => void deleteNote(n.id)}
+                            className="text-muted-foreground hover:text-destructive"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <p className="mt-1.5 whitespace-pre-wrap text-xs text-muted-foreground">
+                          {n.content}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+}

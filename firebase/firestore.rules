@@ -1,0 +1,101 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isPaperOwner(paperId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/papers/$(paperId))
+        && get(/databases/$(database)/documents/papers/$(paperId)).data.uid == request.auth.uid;
+    }
+
+    // Users: client may read their own doc; billing/tier fields are strictly server-only.
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update, delete: if false;
+
+      match /usage/{dateKey} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+    }
+
+    // Server-only operational collections
+    match /stripeEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /rateLimits/{key} {
+      allow read, write: if false;
+    }
+
+    // Papers & subcollections: owners can read in real time (onSnapshot);
+    // all mutations flow through validated /api/v1/* or Cloud Functions Admin SDK.
+    match /papers/{paperId} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create, update, delete: if false;
+
+      match /figures/{figureId} {
+        allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isPaperOwner(paperId));
+        allow write: if false;
+      }
+
+      match /chunks/{chunkId} {
+        allow read: if false;
+        allow write: if false;
+      }
+
+      match /analyses/{analysisType} {
+        allow read: if isPaperOwner(paperId);
+        allow write: if false;
+      }
+
+      match /threads/{threadId} {
+        allow read: if isPaperOwner(paperId);
+        allow write: if false;
+
+        match /messages/{msgId} {
+          allow read: if isPaperOwner(paperId);
+          allow write: if false;
+        }
+      }
+
+      match /notes/{noteId} {
+        allow read: if isPaperOwner(paperId);
+        allow write: if false;
+      }
+
+      match /highlights/{highlightId} {
+        allow read: if isPaperOwner(paperId);
+        allow write: if false;
+      }
+    }
+
+    // Multi-paper workspaces (Phase 2)
+    match /workspaces/{workspaceId} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create, update, delete: if false;
+
+      match /threads/{threadId} {
+        allow read: if isSignedIn()
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+          && get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.uid == request.auth.uid;
+        allow write: if false;
+
+        match /messages/{msgId} {
+          allow read: if isSignedIn()
+            && exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+            && get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.uid == request.auth.uid;
+          allow write: if false;
+        }
+      }
+    }
+  }
+}

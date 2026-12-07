@@ -1,0 +1,61 @@
+{
+  "name": "know",
+  "version": "2.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:watch": "vitest",
+    "emulators": "firebase emulators:start --config firebase/firebase.json --project demo-know",
+    "emulators:test": "firebase emulators:exec --config firebase/firebase.json --project demo-know --only auth,firestore,storage \"npm run test:integration\"",
+    "functions:build": "npm --prefix firebase/functions run build"
+  },
+  "dependencies": {
+    "@ai-sdk/alibaba": "^2.0.99",
+    "@ai-sdk/react": "^4.0.196",
+    "ai": "^7.1.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "firebase": "^13.4.0",
+    "firebase-admin": "^14.5.1",
+    "katex": "^0.16.45",
+    "lucide-react": "^1.8.0",
+    "nanoid": "^5.1.9",
+    "next": "15.5.15",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "5.4.296",
+    "pptxgenjs": "^4.0.1",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "react-markdown": "^10.1.0",
+    "rehype-katex": "^7.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
+    "stripe": "^23.2.0",
+    "tailwind-merge": "^3.5.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@tailwindcss/postcss": "^4",
+    "@types/katex": "^0.16.7",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.15",
+    "firebase-tools": "^15.38.1",
+    "tailwindcss": "^4",
+    "typescript": "^5",
+    "vitest": "^3.2.4"
+  }
+}

@@ -1,0 +1,15 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /users/{uid}/papers/{paperId}/{allPaths=**} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      // Direct PDF upload is capped at 50 MB and PDF mime type only.
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && allPaths == 'source.pdf'
+        && request.resource.size < 50 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+    }
+  }
+}

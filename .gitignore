@@ -1,33 +1,29 @@
 # Dependencies
 node_modules/
-.venv/
+firebase/functions/node_modules/
 
-# Build output
+# Next.js
 .next/
-dist/
-build/
-*.egg-info/
-frontend/tsconfig.tsbuildinfo
+out/
+next-env.d.ts
 
-# Caches
-__pycache__/
-*.pyc
-.turbo/
-.vercel/
+# Cloud Functions build
+firebase/functions/lib/
 
-# Secrets
+# Environment
 .env
 .env.local
-.env*.local
+.env.*.local
 
-# Editor / OS
+# Firebase Emulators / logs
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+pubsub-debug.log
+emulator-data/
+
+# Testing / OS
+coverage/
 .DS_Store
-**/.DS_Store
-.claude/
-
-# User content (anchored to repo root — do not match
-# `frontend/src/app/api/papers/`).
-/papers/
-
-# Stale lockfile from macOS rename collisions
-frontend/package-lock 2.json
+*.tsbuildinfo

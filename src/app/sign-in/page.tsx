@@ -1,0 +1,133 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Navbar } from "@/components/ui/Navbar";
+import { useAuth } from "@/components/providers/AuthProvider";
+
+export default function SignInPage() {
+  const router = useRouter();
+  const { signInWithGoogle, signInWithEmail, startGuestTrial } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const handleGoogle = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await signInWithGoogle();
+      router.push("/library");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Google sign-in failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await signInWithEmail(email.trim(), password);
+      router.push("/library");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid email or password.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleGuest = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await startGuestTrial();
+      router.push("/library");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start guest trial.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <Navbar />
+      <main className="flex flex-1 items-center justify-center p-4">
+        <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-6 shadow-xs">
+          <h1 className="text-xl font-semibold tracking-tight">Sign in to Know</h1>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Access your papers, notes, and AI study threads.
+          </p>
+
+          {error && (
+            <div className="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleGoogle()}
+            className="mt-5 w-full rounded-lg border border-border bg-background py-2.5 text-sm font-medium transition-colors hover:bg-accent disabled:opacity-50"
+          >
+            Continue with Google
+          </button>
+
+          <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
+            <div className="h-px flex-1 bg-border" />
+            <span>or</span>
+            <div className="h-px flex-1 bg-border" />
+          </div>
+
+          <form onSubmit={(e) => void handleEmail(e)} className="space-y-3">
+            <input
+              type="email"
+              required
+              placeholder="Email address"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+            />
+            <input
+              type="password"
+              required
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+            />
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {busy ? "Signing in…" : "Sign in"}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleGuest()}
+            className="mt-3 w-full rounded-lg border border-dashed border-border py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            Try 1 PDF without an account
+          </button>
+
+          <p className="mt-4 text-center text-xs text-muted-foreground">
+            New to Know?{" "}
+            <Link href="/sign-up" className="font-medium text-foreground underline">
+              Create an account
+            </Link>
+          </p>
+        </div>
+      </main>
+    </div>
+  );
+}

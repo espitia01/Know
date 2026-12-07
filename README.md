@@ -1,139 +1,74 @@
-# Know
+# Know (v2)
 
-Interactive academic paper reader with AI-powered analysis. Upload a PDF, get clean LaTeX-rich markdown, and use AI tools to study it: pre-reading prep, derivation exercises, assumptions analysis, Q&A, figure conversations, notes, and more.
+Interactive academic paper reader powered by **Next.js 15**, **Firebase** (App Hosting, Auth, Firestore + Vector Search, Storage, Cloud Functions v2), **Stripe**, **Datalab Marker OCR**, and **Alibaba Cloud Model Studio (`@ai-sdk/alibaba`)**.
+
+> Note: The original v1 codebase (Next.js + Python FastAPI + Clerk + Supabase + Upstash) is preserved in git history under tag `v1-legacy`.
 
 ## Architecture
 
-- **Frontend**: Next.js 15 (App Router) on Vercel, Tailwind CSS, shadcn/ui, Streamdown + KaTeX, Clerk auth.
-- **AI streaming**: Vercel AI SDK (`ai`, `@ai-sdk/anthropic`, `@ai-sdk/gateway`) on Next.js route handlers. Selection, summary, figure-Q&A, and authenticated chat all stream from the Vercel side via `streamObject` against typed Zod schemas. Anthropic prompt caching and AI Gateway provider routing are first-class.
-- **Backend**: Python FastAPI on Railway. Owns paper upload, PDF parse, figure extraction, batch analysis (`analyze`, `assumptions`, `ask`, `ask-multi`), tier gating, billing, and the anonymous trial flow. Single source of truth for usage caps via `gating.py`.
-- **Persistence**: Supabase Postgres with RLS for users / papers / workspaces / billing rows. Vercel Marketplace Redis (Upstash) for token cache, idempotency keys, and trial rate-limit buckets.
-- **Cron**: Vercel Cron (`/api/cron/cleanup-trial`) handles daily cleanup; the in-process FastAPI loop is kept as a gated fallback (`KNOW_DISABLE_INTERNAL_CRON_FALLBACK`).
-
 ```
-Browser ──► Next.js (Vercel)
-              ├─► AI SDK route handlers (streaming):
-              │     /api/papers/[id]/selection-stream
-              │     /api/papers/[id]/summary-stream
-              │     /api/papers/[id]/figure-qa-stream
-              ├─► AI Gateway → Anthropic (Sonnet/Haiku/vision)
-              ├─► Upstash Redis (cache, idempotency, rate limits)
-              ├─► Supabase (server-side reads with service role)
-              └─► Python /api/internal/* (HMAC bearer; usage,
-                  paper context, figure bytes, cleanup callback)
+Browser (Next.js 15 / React 19)
+  ├─► Firebase Auth (Google, Email/Password, Anonymous Trial + linkWithCredential)
+  ├─► Cloud Firestore (real-time onSnapshot OCR progress, atomic quotas, native Vector Search)
+  ├─► Firebase Storage (PDFs, cropped figure PNGs, PaperAST JSON, clean Markdown)
+  └─► Next.js /api/v1/* (Firebase App Hosting)
+        ├─► Stripe (Monthly & Annual Checkout, Customer Portal, idempotent webhook)
+        ├─► Context Engine (Full-Paper Qwen Context Cache + Anchor Cross-Ref Resolver + Vector RAG)
+        └─► Alibaba Cloud Model Studio (@ai-sdk/alibaba: Qwen Flash/Plus/Max, Vision, text-embedding-v4)
 
-Browser ──► Python (Railway)
-              ├─► Paper upload, parse, figure extraction
-              ├─► Batch analysis + Q&A endpoints
-              ├─► Settings, billing, search, library
-              ├─► Trial flow (rate-limited via Vercel KV proxy)
-              └─► /api/internal/* (server-to-server)
+Cloud Functions v2 (firebase/functions)
+  ├─► onPaperQueued        (Datalab Marker fast-mode OCR -> PaperAST -> figures -> vector indexing)
+  └─► cleanupExpiredTrials (hourly cleanup of 24h anonymous trial papers & rate-limit keys)
 ```
 
-## Quick start (local)
+## Unified API Surface (`/api/v1/*`)
 
-### Backend
+| Route | Purpose |
+|---|---|
+| `GET /api/v1/health` | Service, Firebase, and model configuration check |
+| `GET /api/v1/me` | Profile, effective tier, plan limits, daily usage |
+| `PATCH /api/v1/me/preferences` | Update reader & default capability preferences |
+| `POST /api/v1/me/claim-trial` | Finalize guest trial upgrade after `linkWithCredential` |
+| `POST /api/v1/billing/checkout` | Create Monthly/Annual Stripe Checkout Session |
+| `POST /api/v1/billing/portal` | Create Stripe Customer Portal session |
+| `POST /api/v1/webhooks/stripe` | Signature-verified, idempotent Stripe webhook |
+| `GET /api/v1/papers` | List user's papers |
+| `POST /api/v1/papers/upload-url` | Enforce paper/page/trial caps & return signed Storage upload URL |
+| `POST /api/v1/papers/[id]/ingest` | Validate PDF page count & queue Cloud Function OCR worker |
+| `GET/PATCH/DELETE /api/v1/papers/[id]` | Load workspace (AST + signed URLs), update metadata, cascade delete |
+| `GET/POST /api/v1/papers/[id]/notes` & `PATCH/DELETE .../[noteId]` | Study notes CRUD |
+| `GET/POST /api/v1/papers/[id]/highlights` & `DELETE .../[highlightId]` | Reader highlights CRUD |
+| `GET/DELETE /api/v1/papers/[id]/threads/[threadId]` | Load or remove saved conversation thread |
+| `POST /api/v1/papers/[id]/stream/selection` | Streaming `explain`, `derive`, `skipped_steps`, `follow_up` |
+| `POST /api/v1/papers/[id]/stream/analyze` | Streaming `summary`, `pre_reading`, `assumptions` |
+| `POST /api/v1/papers/[id]/stream/qa` | Streaming grounded single-paper Q&A |
+| `POST /api/v1/papers/[id]/stream/figure` | Lazy cached multimodal Vision Q&A on extracted figures |
+
+## Local Development (Firebase Emulators)
 
 ```bash
-cd backend
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-# Edit .env with KNOW_ANTHROPIC_API_KEY, KNOW_SUPABASE_*, KNOW_CLERK_*, KNOW_INTERNAL_BACKEND_TOKEN
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-### Frontend
-
-```bash
-cd frontend
 cp .env.example .env.local
-# Edit .env.local with ANTHROPIC_API_KEY (or AI_GATEWAY_API_KEY),
-# CLERK_*, SUPABASE_*, INTERNAL_BACKEND_*, KV_REST_API_*
 npm install
+npm --prefix firebase/functions install
+
+# Terminal 1: Start Firebase Emulators (Auth, Firestore, Storage, Functions)
+npm run emulators
+
+# Terminal 2: Start Next.js dev server
 npm run dev
 ```
 
 Open <http://localhost:3000>.
 
-## Production deployment
-
-The deploy is split: **Next.js on Vercel**, **Python on Railway**, **Postgres + Storage on Supabase**, **Redis from the Vercel Marketplace**. There is no longer a self-hosted Mac-Studio + Ollama path — everything runs on managed infra.
-
-### 1. Vercel (frontend)
-
-Set these env vars in Vercel → Settings → Environment Variables (Production + Preview + Development):
-
-| Name | Required | Notes |
-|---|---|---|
-| `ANTHROPIC_API_KEY` | One of these | Direct Anthropic key. Skip if AI Gateway is enabled. |
-| `AI_GATEWAY_API_KEY` | One of these | Vercel AI Gateway key. Auto-detected via OIDC inside a Vercel deploy. |
-| `MODEL_ANALYSIS` | optional | Default `claude-sonnet-4-6`. |
-| `MODEL_FAST` | optional | Default `claude-haiku-4-5`. |
-| `MODEL_VISION` | optional | Default `claude-sonnet-4-6`. |
-| `INTERNAL_BACKEND_URL` | yes | Public URL of the Python service (e.g. `https://your-api.up.railway.app`). |
-| `INTERNAL_BACKEND_TOKEN` | yes | Strong random secret (`openssl rand -hex 32`). Same value on Railway as `KNOW_INTERNAL_BACKEND_TOKEN`. |
-| `SUPABASE_URL` | yes | Same as `KNOW_SUPABASE_URL` on the backend. |
-| `SUPABASE_SERVICE_ROLE_KEY` | yes | Supabase → Project Settings → API → service_role. Privileged. |
-| `CLERK_SECRET_KEY` | yes | Clerk dashboard → API Keys. |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | yes | Same source. |
-| `KV_REST_API_URL` | yes (auto) | Auto-injected by the Upstash integration. |
-| `KV_REST_API_TOKEN` | yes (auto) | Same. |
-| `CRON_SECRET` | yes | Vercel auto-generates this when you add a cron entry. |
-
-Add the Upstash Redis integration: **Vercel → Storage → Create Database → Marketplace → Upstash for Redis → Connect to project**.
-
-Then deploy:
+## Testing & Verification
 
 ```bash
-cd frontend
-npx vercel --prod
+npm run typecheck
+npm run lint
+npm run build
+npm run functions:build
+npm run test:unit
+npm run emulators:test
 ```
 
-### 2. Railway (backend)
-
-Deploy the `backend/` directory; Railway picks up `Dockerfile` automatically. Required env vars:
-
-| Name | Notes |
-|---|---|
-| `KNOW_ANTHROPIC_API_KEY` | Used by the trial flow + remaining batch endpoints. |
-| `KNOW_SUPABASE_URL` / `KNOW_SUPABASE_KEY` | Shared with the Vercel side. |
-| `KNOW_CLERK_*` | JWKS / issuer / audience for `/api/...` JWT verify. |
-| `KNOW_STRIPE_*` | Billing + webhook secret. |
-| `KNOW_INTERNAL_BACKEND_TOKEN` | Same value as Vercel's `INTERNAL_BACKEND_TOKEN`. |
-| `KNOW_NEXTJS_RATELIMIT_URL` | Set to your Vercel deploy URL once `/api/trial/rate-check` is live. |
-| `KNOW_DISABLE_INTERNAL_CRON_FALLBACK` | Set to `1` once Vercel Cron at `/api/cron/cleanup-trial` is verified running. |
-| `KNOW_CORS_ORIGINS` | Comma-separated list of allowed origins (your Vercel domain). |
-
-### 3. Supabase
-
-Apply the migrations in `backend/supabase/migrations/` to your Supabase project.
-
-### 4. Verify
-
-- `curl https://<your-vercel>/api/health/llm` → `{"ok": true, ...}`.
-- `curl -H "Authorization: Bearer $TOKEN" https://<your-railway>/api/internal/paper/<id>/text?user_id=<user>` → 200.
-- Sign in, upload a paper, click Explain on a passage. Watch the Network tab — the request should hit `<your-vercel>/api/papers/[id]/selection-stream`, not Railway.
-
-## Key paths
-
-| Concern | Path |
-|---|---|
-| LLM streaming routes | `frontend/src/app/api/papers/[id]/*-stream/route.ts` |
-| Server-side LLM helpers | `frontend/src/lib/server/{llm,kv,supabase,auth,internalApi,observability,schemas,prompts/}.ts` |
-| Streaming UI | `frontend/src/components/analysis/{StreamingMarkdown,AnalysisSection,OverflowMenu}.tsx` + `useSelectionThread.ts` |
-| Internal Python router | `backend/app/api/internal.py` |
-| Tier gating | `backend/app/gating.py` |
-| Trial flow | `backend/app/main.py` (`/api/trial/*`) + `frontend/src/app/api/trial/rate-check/route.ts` |
-| Cron | `frontend/src/app/api/cron/cleanup-trial/route.ts` |
-
-## Repository docs
-
-- `docs/COMPOSER_BRIEF.md` — implementation brief for the AI SDK migration / analysis-pane refactor.
-- `docs/PRODUCTION_LAUNCH_GUIDE.md` — deployment checklist.
-- `.cursor/rules/{architecture,latex,analysis-pane}.mdc` — always-applied rules for any agent touching this repo.
-
-## License
-
-See `LICENSE`. Built by [@espitia01](https://github.com/espitia01).
+For live Stripe CLI testing and production Firebase App Hosting deployment, see [docs/LIVE_SETUP.md](./docs/LIVE_SETUP.md).
