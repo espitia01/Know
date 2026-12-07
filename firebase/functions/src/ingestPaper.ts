@@ -1,22 +1,21 @@
 import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { defineSecret } from "firebase-functions/params";
 import { logger } from "firebase-functions";
+import { getApp } from "firebase-admin/app";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
-import { createAlibaba } from "@ai-sdk/alibaba";
-import { embedMany, generateText, Output } from "ai";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { generateText, Output } from "ai";
 import { z } from "zod";
 
 const datalabApiKey = defineSecret("DATALAB_API_KEY");
-const alibabaApiKey = defineSecret("ALIBABA_API_KEY");
+const openrouterApiKey = defineSecret("OPENROUTER_API_KEY");
 
+const FIRESTORE_DATABASE_ID = process.env.FIREBASE_DATABASE_ID || "know";
 const DATALAB_URL = process.env.DATALAB_API_URL || "https://www.datalab.to/api/v1/convert";
-const ALIBABA_BASE_URL =
-  process.env.ALIBABA_BASE_URL || "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
-const ALIBABA_EMBEDDING_BASE_URL =
-  process.env.ALIBABA_EMBEDDING_BASE_URL || "https://dashscope-intl.aliyuncs.com/api/v1";
-const MODEL_FAST = process.env.MODEL_FAST || "qwen3.8-flash";
-const MODEL_EMBEDDING = process.env.MODEL_EMBEDDING || "text-embedding-v4";
+const OPENROUTER_BASE_URL = process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1";
+const MODEL_FAST = process.env.MODEL_FAST || "qwen/qwen3.8-flash";
+const MODEL_EMBEDDING = process.env.MODEL_EMBEDDING || "openai/text-embedding-3-small";
 const EMBEDDING_DIMS = 1024;
 
 const enrichmentSchema = z.object({
@@ -93,6 +92,34 @@ async function runDatalabConvert(
   throw new Error("Timed out waiting for Datalab Marker OCR");
 }
 
+async function embedWithOpenRouter(texts: string[], apiKey: string): Promise<number[][]> {
+  const out: number[][] = [];
+  for (let i = 0; i < texts.length; i += 20) {
+    const res = await fetch(`${OPENROUTER_BASE_URL.replace(/\/$/, "")}/embeddings`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "X-Title": "Know Academic Paper Reader",
+      },
+      body: JSON.stringify({
+        model: MODEL_EMBEDDING,
+        input: texts.slice(i, i + 20),
+        dimensions: EMBEDDING_DIMS,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`OpenRouter embeddings failed (${res.status})`);
+    }
+    const payload = (await res.json()) as {
+      data?: Array<{ index: number; embedding: number[] }>;
+    };
+    const sorted = (payload.data || []).sort((a, b) => a.index - b.index);
+    out.push(...sorted.map((item) => item.embedding.slice(0, EMBEDDING_DIMS)));
+  }
+  return out;
+}
+
 function estimateTokens(text: string): number {
   return Math.ceil((text || "").length / 3.8);
 }
@@ -104,12 +131,13 @@ function buildBibtex(fm: {
   venue?: string;
   doi?: string;
 }): string {
-  const lastName = (fm.authors[0]?.name || "unknown")
-    .trim()
-    .split(/\s+/)
-    .at(-1)
-    ?.toLowerCase()
-    .replace(/[^a-z0-9]/g, "") || "author";
+  const lastName =
+    (fm.authors[0]?.name || "unknown")
+      .trim()
+      .split(/\s+/)
+      .at(-1)
+      ?.toLowerCase()
+      .replace(/[^a-z0-9]/g, "") || "author";
   const year = fm.year || new Date().getUTCFullYear();
   const key = `${lastName}${year}`;
   const fields: Array<[string, string]> = [["title", `{${fm.title.replace(/[{}]/g, "")}}`]];
@@ -168,7 +196,14 @@ function parseSectionsAndArtifacts(markdown: string, pageCount: number, fallback
       ? 1
       : Math.min(pageCount, Math.max(1, Math.floor((idx / lines.length) * pageCount) + 1));
 
-  let cur = { id: "sec-0", level: 1, number: undefined as string | undefined, title: "Front Matter", start: 0, lines: [] as string[] };
+  let cur = {
+    id: "sec-0",
+    level: 1,
+    number: undefined as string | undefined,
+    title: "Front Matter",
+    start: 0,
+    lines: [] as string[],
+  };
   let secSeq = 0;
 
   const flush = (endIdx: number) => {
@@ -230,7 +265,10 @@ function parseSectionsAndArtifacts(markdown: string, pageCount: number, fallback
         tex: tex.replace(/\\tag\{[^}]+\}/g, "").trim(),
         page: s.pageStart,
         sectionId: s.id,
-        contextSnippet: s.markdown.slice(Math.max(0, em.index - 150), em.index + em[0].length + 150),
+        contextSnippet: s.markdown.slice(
+          Math.max(0, em.index - 150),
+          em.index + em[0].length + 150
+        ),
       });
     }
 
@@ -246,7 +284,9 @@ function parseSectionsAndArtifacts(markdown: string, pageCount: number, fallback
         let caption = im[1].trim();
         let fNum = String(figSeq);
         for (let k = li + 1; k <= Math.min(sLines.length - 1, li + 3); k++) {
-          const cm = sLines[k].trim().match(/^(?:Figure|Fig\.?)\s*(\d+[a-zA-Z]?)\s*[:.]\s*(.+)$/i);
+          const cm = sLines[k]
+            .trim()
+            .match(/^(?:Figure|Fig\.?)\s*(\d+[a-zA-Z]?)\s*[:.]\s*(.+)$/i);
           if (cm) {
             fNum = cm[1];
             caption = sLines[k].trim();
@@ -268,7 +308,11 @@ function parseSectionsAndArtifacts(markdown: string, pageCount: number, fallback
 
     let li = 0;
     while (li < sLines.length) {
-      if (/^\s*\|.*\|\s*$/.test(sLines[li]) && li + 1 < sLines.length && /^\s*\|?\s*:?-{2,}/.test(sLines[li + 1])) {
+      if (
+        /^\s*\|.*\|\s*$/.test(sLines[li]) &&
+        li + 1 < sLines.length &&
+        /^\s*\|?\s*:?-{2,}/.test(sLines[li + 1])
+      ) {
         const tLines = [sLines[li], sLines[li + 1]];
         let k = li + 2;
         while (k < sLines.length && /^\s*\|.*\|\s*$/.test(sLines[k])) {
@@ -308,14 +352,17 @@ function parseSectionsAndArtifacts(markdown: string, pageCount: number, fallback
 }
 
 /**
- * Cloud Function v2: triggers asynchronously whenever a paper transitions to `status: 'queued'`.
+ * Cloud Function v2: triggers asynchronously whenever a paper transitions to `status: 'queued'`
+ * inside the Firestore database `know`.
  */
 export const onPaperQueued = onDocumentUpdated(
   {
     document: "papers/{paperId}",
+    database: FIRESTORE_DATABASE_ID,
+    region: "us-central1",
     timeoutSeconds: 540,
     memory: "1GiB",
-    secrets: [datalabApiKey, alibabaApiKey],
+    secrets: [datalabApiKey, openrouterApiKey],
   },
   async (event) => {
     const before = event.data?.before.data();
@@ -328,7 +375,7 @@ export const onPaperQueued = onDocumentUpdated(
     const uid = String(after.uid);
     const pdfStoragePath = String(after.pdfStoragePath);
     const fallbackTitle = String(after.title || "Untitled Paper");
-    const db = getFirestore();
+    const db = getFirestore(getApp(), FIRESTORE_DATABASE_ID);
     const bucket = getStorage().bucket();
     const paperRef = db.collection("papers").doc(paperId);
 
@@ -351,16 +398,17 @@ export const onPaperQueued = onDocumentUpdated(
       const pageCount = Math.max(1, Number(datalab.page_count || after.pageCount || 1));
       const parsed = parseSectionsAndArtifacts(rawMarkdown, pageCount, fallbackTitle);
 
-      const provider = createAlibaba({
-        apiKey: alibabaApiKey.value(),
-        baseURL: ALIBABA_BASE_URL,
-        embeddingBaseURL: ALIBABA_EMBEDDING_BASE_URL,
+      const provider = createOpenAICompatible({
+        name: "openrouter",
+        apiKey: openrouterApiKey.value(),
+        baseURL: OPENROUTER_BASE_URL,
+        headers: { "X-Title": "Know Academic Paper Reader" },
       });
 
       let glossary: Array<{ symbol: string; meaning: string }> = [];
       try {
         const res = await generateText({
-          model: provider(MODEL_FAST),
+          model: provider.chatModel(MODEL_FAST),
           output: Output.object({ schema: enrichmentSchema }),
           prompt: `Extract bibliographic metadata (title, authors, venue, year, doi, abstract) and up to 20 mathematical notation glossary terms from:\n\n${rawMarkdown.slice(0, 14_000)}`,
         });
@@ -377,7 +425,6 @@ export const onPaperQueued = onDocumentUpdated(
         logger.warn("Front-matter enrichment failed, continuing with heuristic metadata", e);
       }
 
-      // Upload extracted figures to Firebase Storage
       let rewrittenMd = rawMarkdown;
       const images = datalab.images || {};
       const figBatch = db.batch();
@@ -448,7 +495,6 @@ export const onPaperQueued = onDocumentUpdated(
         updatedAt: FieldValue.serverTimestamp(),
       });
 
-      // Build compact section chunks & embed via text-embedding-v4
       const chunks: Array<{
         chunkIndex: number;
         sectionId: string;
@@ -474,19 +520,12 @@ export const onPaperQueued = onDocumentUpdated(
         }
       }
 
-      const vectors: number[][] = [];
+      let vectors: number[][] = [];
       try {
-        const embModel = provider.embedding(MODEL_EMBEDDING);
-        for (let i = 0; i < chunks.length; i += 10) {
-          const { embeddings } = await embedMany({
-            model: embModel,
-            values: chunks.slice(i, i + 10).map((c) => c.text),
-            providerOptions: {
-              alibaba: { dimension: EMBEDDING_DIMS, textType: "document" },
-            },
-          });
-          vectors.push(...embeddings);
-        }
+        vectors = await embedWithOpenRouter(
+          chunks.map((c) => c.text),
+          openrouterApiKey.value()
+        );
       } catch (e) {
         logger.warn("Chunk embeddings skipped", e);
       }

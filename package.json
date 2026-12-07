@@ -20,7 +20,7 @@
     "functions:build": "npm --prefix firebase/functions run build"
   },
   "dependencies": {
-    "@ai-sdk/alibaba": "^2.0.99",
+    "@ai-sdk/openai-compatible": "^3.0.100",
     "@ai-sdk/react": "^4.0.196",
     "ai": "^7.1.1",
     "class-variance-authority": "^0.7.1",

@@ -1,7 +1,7 @@
 import { streamText, Output, type ModelMessage } from "ai";
 import type { ZodType } from "zod";
 import type { Capability } from "@/lib/billing/tiers";
-import { alibabaContextCacheOptions, getLanguageModel, getVisionModel } from "@/lib/server/ai/models";
+import { getLanguageModel, getVisionModel } from "@/lib/server/ai/models";
 import { releaseQuota, type QuotaReservation } from "@/lib/server/quota";
 
 function sseEvent(event: string, data: unknown): Uint8Array {
@@ -39,7 +39,6 @@ export function createStructuredAiStreamResponse<T>(params: {
           output: Output.object({ schema: params.schema }),
           system: params.system,
           messages: params.messages,
-          providerOptions: alibabaContextCacheOptions(params.capability),
         });
 
         for await (const partial of result.partialOutputStream) {

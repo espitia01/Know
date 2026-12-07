@@ -1,5 +1,6 @@
 {
   "firestore": {
+    "database": "know",
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },

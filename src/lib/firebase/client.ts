@@ -48,7 +48,11 @@ export function getFirebaseClient(): {
 } {
   const app = getFirebaseApp();
   const auth = getAuth(app);
-  const db = getFirestore(app);
+  const databaseId =
+    process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATORS === "true"
+      ? undefined
+      : process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID || undefined;
+  const db = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
   const storage = getStorage(app);
   connectEmulatorsOnce(auth, db, storage);
 

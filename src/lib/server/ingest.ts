@@ -59,8 +59,8 @@ export async function runPaperIngestion(params: {
       paperId: params.paperId,
     });
 
-    // Optional fast front-matter + notation glossary enrichment via qwen3.8-flash
-    if (!params.skipEnrichment && process.env.ALIBABA_API_KEY) {
+    // Optional fast front-matter + notation glossary enrichment via OpenRouter
+    if (!params.skipEnrichment && process.env.OPENROUTER_API_KEY) {
       try {
         const { model } = getLanguageModel("fast");
         const openingText = ast.fullMarkdown.slice(0, 14_000);
@@ -163,7 +163,7 @@ export async function runPaperIngestion(params: {
 
     const chunks = buildPaperChunks(ast);
     let embeddings: number[][] | null = null;
-    if (!params.skipEmbeddings && chunks.length > 0 && process.env.ALIBABA_API_KEY) {
+    if (!params.skipEmbeddings && chunks.length > 0 && process.env.OPENROUTER_API_KEY) {
       try {
         embeddings = await embedDocuments(chunks.map((c) => c.text));
       } catch (embedErr) {

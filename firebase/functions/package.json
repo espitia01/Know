@@ -11,7 +11,7 @@
     "build:watch": "tsc --watch"
   },
   "dependencies": {
-    "@ai-sdk/alibaba": "^2.0.99",
+    "@ai-sdk/openai-compatible": "^3.0.100",
     "ai": "^7.1.1",
     "firebase-admin": "^14.5.1",
     "firebase-functions": "^7.4.0",

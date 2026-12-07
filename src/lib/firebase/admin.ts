@@ -66,7 +66,13 @@ export function getAdminAuth(): Auth {
 }
 
 export function getAdminDb(): Firestore {
-  return getFirestore(getAdminApp());
+  const app = getAdminApp();
+  if (isUsingEmulators()) {
+    return getFirestore(app);
+  }
+  const databaseId =
+    process.env.FIREBASE_DATABASE_ID || process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID;
+  return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
 }
 
 export function getAdminStorage(): Storage {

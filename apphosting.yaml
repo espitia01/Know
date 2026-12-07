@@ -8,7 +8,7 @@ runConfig:
 
 env:
   - variable: NEXT_PUBLIC_APP_URL
-    value: https://knowpaper.com
+    secret: NEXT_PUBLIC_APP_URL
     availability:
       - BUILD
       - RUNTIME
@@ -24,14 +24,23 @@ env:
       - BUILD
       - RUNTIME
   - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
-    secret: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+    value: know-d5907
     availability:
       - BUILD
       - RUNTIME
   - variable: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
-    secret: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
+    value: know-d5907.firebasestorage.app
     availability:
       - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_DATABASE_ID
+    value: know
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: FIREBASE_DATABASE_ID
+    value: know
+    availability:
       - RUNTIME
   - variable: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
     secret: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
@@ -40,11 +49,6 @@ env:
       - RUNTIME
   - variable: NEXT_PUBLIC_FIREBASE_APP_ID
     secret: NEXT_PUBLIC_FIREBASE_APP_ID
-    availability:
-      - BUILD
-      - RUNTIME
-  - variable: NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY
-    secret: NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY
     availability:
       - BUILD
       - RUNTIME
@@ -79,35 +83,31 @@ env:
     availability:
       - RUNTIME
 
-  - variable: ALIBABA_API_KEY
-    secret: ALIBABA_API_KEY
+  - variable: OPENROUTER_API_KEY
+    secret: OPENROUTER_API_KEY
     availability:
       - RUNTIME
-  - variable: ALIBABA_BASE_URL
-    value: https://dashscope-intl.aliyuncs.com/compatible-mode/v1
-    availability:
-      - RUNTIME
-  - variable: ALIBABA_EMBEDDING_BASE_URL
-    value: https://dashscope-intl.aliyuncs.com/api/v1
+  - variable: OPENROUTER_BASE_URL
+    value: https://openrouter.ai/api/v1
     availability:
       - RUNTIME
   - variable: MODEL_FAST
-    value: qwen3.8-flash
+    value: qwen/qwen3.8-flash
     availability:
       - RUNTIME
   - variable: MODEL_BALANCED
-    value: qwen3.7-plus
+    value: qwen/qwen3.7-plus
     availability:
       - RUNTIME
   - variable: MODEL_DEEP
-    value: qwen4-max
+    value: qwen/qwen3.8-max-0902
     availability:
       - RUNTIME
   - variable: MODEL_VISION
-    value: qwen4-max
+    value: qwen/qwen3.8-omni-flash
     availability:
       - RUNTIME
   - variable: MODEL_EMBEDDING
-    value: text-embedding-v4
+    value: openai/text-embedding-3-small
     availability:
       - RUNTIME
