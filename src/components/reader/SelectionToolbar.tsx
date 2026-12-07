@@ -1,75 +1,155 @@
 "use client";
 
-import { BookMarked, Calculator, Highlighter, ListChecks, Sparkles, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { BookMarked, Calculator, ListChecks, Sparkles, X } from "lucide-react";
 
 export type SelectionAction = "explain" | "derive" | "skipped_steps";
+export type HighlightColor = "yellow" | "green" | "blue" | "pink";
 
 interface SelectionToolbarProps {
   selectedText: string;
+  rect?: { top: number; left: number; width: number; bottom: number } | null;
   onAction: (action: SelectionAction) => void;
-  onHighlight: () => void;
+  onHighlight: (color: HighlightColor) => void;
   onSaveNote: () => void;
   onDismiss: () => void;
 }
 
+const SWATCH_CLASS: Record<HighlightColor, string> = {
+  yellow: "bg-yellow-200/90",
+  green: "bg-emerald-200/90",
+  blue: "bg-sky-200/90",
+  pink: "bg-pink-200/90",
+};
+
 export function SelectionToolbar({
   selectedText,
+  rect,
   onAction,
   onHighlight,
   onSaveNote,
   onDismiss,
 }: SelectionToolbarProps) {
-  if (!selectedText) return null;
+  const [portalReady, setPortalReady] = useState(false);
+  const [highlightColor, setHighlightColor] = useState<HighlightColor>("yellow");
+  const [swatchOpen, setSwatchOpen] = useState(false);
 
-  return (
+  useEffect(() => {
+    setPortalReady(true);
+  }, []);
+
+  useEffect(() => {
+    setSwatchOpen(false);
+  }, [selectedText]);
+
+  if (!selectedText || !portalReady || typeof document === "undefined") return null;
+
+  let style: React.CSSProperties;
+  if (rect && typeof window !== "undefined") {
+    const centerX = rect.left + rect.width / 2;
+    const clampedX = Math.max(190, Math.min(window.innerWidth - 190, centerX));
+    const placeAbove = rect.top > 72;
+    const top = placeAbove ? rect.top - 48 : Math.min(window.innerHeight - 60, rect.bottom + 10);
+    style = {
+      position: "fixed",
+      left: clampedX,
+      top,
+      transform: "translateX(-50%)",
+    };
+  } else {
+    style = {
+      position: "fixed",
+      bottom: 24,
+      left: "50%",
+      transform: "translateX(-50%)",
+    };
+  }
+
+  const toolbar = (
     <div
       role="toolbar"
       aria-label="Selection actions"
-      className="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-border-strong bg-surface/95 px-2 py-1.5 shadow-[var(--shadow-lg)] backdrop-blur-md"
+      style={style}
+      onMouseDown={(e) => e.preventDefault()}
+      className="z-[80] flex items-center gap-0.5 rounded-xl border border-border-strong bg-popover/95 px-1.5 py-1 text-popover-foreground shadow-[var(--shadow-lg)] backdrop-blur-md"
     >
       <button
         type="button"
         onClick={() => onAction("explain")}
-        className="inline-flex items-center gap-1.5 rounded-lg bg-foreground px-3 py-1.5 text-xs font-medium text-background transition-opacity hover:opacity-90"
+        className="inline-flex items-center gap-1.5 rounded-lg bg-foreground px-2.5 py-1.5 text-[11.5px] font-medium text-background transition-opacity hover:opacity-90"
       >
-        <Sparkles className="h-3.5 w-3.5" />
+        <Sparkles className="h-3 w-3" aria-hidden />
         Explain
       </button>
       <button
         type="button"
         onClick={() => onAction("derive")}
-        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
       >
-        <Calculator className="h-3.5 w-3.5" />
+        <Calculator className="h-3 w-3" aria-hidden />
         Derive
       </button>
       <button
         type="button"
         onClick={() => onAction("skipped_steps")}
-        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
       >
-        <ListChecks className="h-3.5 w-3.5" />
-        Skipped Steps
+        <ListChecks className="h-3 w-3" aria-hidden />
+        Steps
       </button>
-      <div className="mx-1 h-4 w-px bg-border" />
-      <button
-        type="button"
-        onClick={onHighlight}
-        title="Save highlight"
-        aria-label="Save highlight"
-        className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-      >
-        <Highlighter className="h-3.5 w-3.5" />
-      </button>
+
+      <div className="mx-1 h-4 w-px bg-border/80" />
+
+      <div className="relative flex items-center">
+        <button
+          type="button"
+          onClick={() => onHighlight(highlightColor)}
+          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
+          title="Save highlight"
+        >
+          <span
+            className={`inline-block h-2.5 w-2.5 rounded-full ring-1 ring-border/50 ${SWATCH_CLASS[highlightColor]}`}
+          />
+          Highlight
+        </button>
+        <button
+          type="button"
+          aria-label="Choose highlight color"
+          onClick={() => setSwatchOpen((v) => !v)}
+          className="rounded-lg px-1 py-1.5 text-[10px] text-muted-foreground transition-colors hover:bg-accent"
+        >
+          ▾
+        </button>
+        {swatchOpen && (
+          <div className="absolute bottom-full left-0 mb-1.5 flex gap-1 rounded-lg border border-border/60 bg-popover p-1 shadow-[var(--shadow-md)]">
+            {(["yellow", "green", "blue", "pink"] as const).map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-label={`Highlight ${c}`}
+                onClick={() => {
+                  setHighlightColor(c);
+                  setSwatchOpen(false);
+                }}
+                className={`h-5 w-5 rounded-full ring-1 ring-border/50 ${SWATCH_CLASS[c]}`}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
       <button
         type="button"
         onClick={onSaveNote}
         title="Save to notes"
         aria-label="Save to notes"
-        className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
       >
-        <BookMarked className="h-3.5 w-3.5" />
+        <BookMarked className="h-3 w-3" aria-hidden />
+        Note
       </button>
+
       <button
         type="button"
         onClick={onDismiss}
@@ -77,8 +157,10 @@ export function SelectionToolbar({
         aria-label="Dismiss selection toolbar"
         className="inline-flex items-center rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
-        <X className="h-3.5 w-3.5" />
+        <X className="h-3 w-3" aria-hidden />
       </button>
     </div>
   );
+
+  return createPortal(toolbar, document.body);
 }

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Source_Serif_4, JetBrains_Mono } from "next/font/google";
 import { ThemeProvider, THEME_INIT_SCRIPT } from "@/components/providers/ThemeProvider";
 import { AuthProvider } from "@/components/providers/AuthProvider";
+import { BackgroundImageProvider } from "@/components/providers/BackgroundImageProvider";
 import "./globals.css";
 import "katex/dist/katex.min.css";
 
@@ -79,7 +80,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-full flex flex-col antialiased bg-background text-foreground">
         <ThemeProvider>
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider>
+            <BackgroundImageProvider />
+            {children}
+          </AuthProvider>
         </ThemeProvider>
       </body>
     </html>

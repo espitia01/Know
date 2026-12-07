@@ -1,20 +1,22 @@
 "use client";
 
-import { use, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import Image from "next/image";
+import { use, useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { doc, onSnapshot } from "firebase/firestore";
 import {
   AlertCircle,
-  ArrowLeft,
   BookOpen,
-  Check,
   Columns2,
-  Copy,
   FileText,
+  Folder,
   ListTree,
-  Type,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
-import { Navbar } from "@/components/ui/Navbar";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { UserMenu } from "@/components/ui/UserMenu";
+import { BibtexModal } from "@/components/ui/BibtexModal";
 import { PaperLoadingScreen } from "@/components/paper/PaperLoadingScreen";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { getFirebaseClient } from "@/lib/firebase/client";
@@ -24,12 +26,23 @@ import type { PaperAST, PaperDoc } from "@/lib/paper/schema";
 import type { CitationRef, StudyAnswer } from "@/lib/server/ai/schemas";
 import { MarkdownReader } from "@/components/reader/MarkdownReader";
 import { PdfViewer } from "@/components/reader/PdfViewer";
-import { SelectionToolbar, type SelectionAction } from "@/components/reader/SelectionToolbar";
+import {
+  SelectionToolbar,
+  type HighlightColor,
+  type SelectionAction,
+} from "@/components/reader/SelectionToolbar";
+import {
+  DEFAULT_READER_PREFS,
+  ReaderFontMenu,
+  type ReaderPrefs,
+} from "@/components/reader/ReaderFontMenu";
+import { KeyboardShortcuts } from "@/components/reader/KeyboardShortcuts";
 import { ExportMenu } from "@/components/export/ExportMenu";
 import {
   AnalysisPane,
   type AnalysisTab,
   type NoteItem,
+  type PanelPosition,
   type SelectionState,
 } from "@/components/analysis/AnalysisPane";
 
@@ -42,12 +55,16 @@ interface PaperWorkspaceResponse {
   notes: NoteItem[];
 }
 
+const READER_PREFS_KEY = "know-reader-prefs:v1";
+const PANEL_POS_KEY = "know-panel-pos:v1";
+
 export default function PaperWorkspacePage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id: paperId } = use(params);
+  const router = useRouter();
   const { firebaseUser, me, refreshMe } = useAuth();
 
   const [workspace, setWorkspace] = useState<PaperWorkspaceResponse | null>(null);
@@ -59,20 +76,118 @@ export default function PaperWorkspacePage({
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [readerMode, setReaderMode] = useState<"markdown" | "pdf" | "split">("markdown");
-  const [fontFamily, setFontFamily] = useState<"serif" | "sans">("serif");
-  const [showOutline, setShowOutline] = useState(true);
+  const [readerPrefs, setReaderPrefs] = useState<ReaderPrefs>(DEFAULT_READER_PREFS);
+  const [showOutline, setShowOutline] = useState(false);
   const [pdfPage, setPdfPage] = useState(1);
   const [highlightedSectionId, setHighlightedSectionId] = useState<string | null>(null);
-  const [copiedBibtex, setCopiedBibtex] = useState(false);
 
+  // v1 Resizable + Dockable Analysis Panel state
+  const [panelVisible, setPanelVisible] = useState(true);
+  const [panelPos, setPanelPos] = useState<PanelPosition>("right");
+  const [panelWidth, setPanelWidth] = useState(420);
+  const [panelHeight, setPanelHeight] = useState(340);
+  const [focusMode, setFocusMode] = useState(false);
+  const dragStateRef = useRef<{ startCoord: number; startSize: number } | null>(null);
+
+  // Header controls: editable title, folder picker, BibTeX modal
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
+  const [folderMenuOpen, setFolderMenuOpen] = useState(false);
+  const [folderDraft, setFolderDraft] = useState("");
+  const [bibtexOpen, setBibtexOpen] = useState(false);
+  const folderRef = useRef<HTMLDivElement>(null);
+
+  // Analysis & selection state
   const [activeTab, setActiveTab] = useState<AnalysisTab>("summary");
   const [capability, setCapability] = useState<Capability>("fast");
   const [selectedFigureId, setSelectedFigureId] = useState<string | null>(null);
   const [pendingSelection, setPendingSelection] = useState<{
     text: string;
     sectionId?: string;
+    rect?: { top: number; left: number; width: number; bottom: number };
   } | null>(null);
   const [selectionState, setSelectionState] = useState<SelectionState | null>(null);
+
+  // Hydrate persisted reader prefs & panel position
+  useEffect(() => {
+    try {
+      const rawPrefs = window.localStorage.getItem(READER_PREFS_KEY);
+      if (rawPrefs) setReaderPrefs({ ...DEFAULT_READER_PREFS, ...JSON.parse(rawPrefs) });
+      const rawPos = window.localStorage.getItem(PANEL_POS_KEY);
+      if (rawPos === "right" || rawPos === "bottom" || rawPos === "left") {
+        setPanelPos(rawPos);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const updateReaderPrefs = useCallback((next: ReaderPrefs) => {
+    setReaderPrefs(next);
+    try {
+      window.localStorage.setItem(READER_PREFS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const cyclePanelPosition = useCallback(() => {
+    setPanelPos((cur) => {
+      const next: PanelPosition = cur === "right" ? "bottom" : cur === "bottom" ? "left" : "right";
+      try {
+        window.localStorage.setItem(PANEL_POS_KEY, next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  // Close folder menu on outside click / Escape
+  useEffect(() => {
+    if (!folderMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (folderRef.current && !folderRef.current.contains(e.target as Node)) {
+        setFolderMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFolderMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [folderMenuOpen]);
+
+  // Escape exits focus mode
+  useEffect(() => {
+    if (!focusMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setFocusMode(false);
+        if (document.fullscreenElement) {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [focusMode]);
+
+  const toggleFocusMode = useCallback(() => {
+    setFocusMode((cur) => {
+      const next = !cur;
+      if (next) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+      return next;
+    });
+  }, []);
 
   const fetchWorkspace = useCallback(async () => {
     try {
@@ -115,11 +230,81 @@ export default function PaperWorkspacePage({
     return () => unsub();
   }, [firebaseUser, paperId, workspace?.ast, fetchWorkspace]);
 
+  const handleRenamePaper = async () => {
+    const trimmed = titleDraft.trim();
+    setEditingTitle(false);
+    if (!trimmed || !workspace || trimmed === workspace.paper.title) return;
+    setWorkspace((prev) =>
+      prev ? { ...prev, paper: { ...prev.paper, title: trimmed } } : prev
+    );
+    try {
+      await apiFetch(`/api/v1/papers/${paperId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ title: trimmed }),
+      });
+    } catch {
+      // non-fatal
+    }
+  };
+
+  const handleSaveFolder = async (folderName: string | null) => {
+    setFolderMenuOpen(false);
+    setFolderDraft("");
+    setWorkspace((prev) =>
+      prev ? { ...prev, paper: { ...prev.paper, folder: folderName } } : prev
+    );
+    try {
+      await apiFetch(`/api/v1/papers/${paperId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ folder: folderName }),
+      });
+    } catch {
+      // non-fatal
+    }
+  };
+
+  // Drag resize handlers
+  const isBottom = panelPos === "bottom";
+
+  const onDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStateRef.current = {
+      startCoord: isBottom ? e.clientY : e.clientX,
+      startSize: isBottom ? panelHeight : panelWidth,
+    };
+  };
+
+  const onDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragStateRef.current) return;
+    const { startCoord, startSize } = dragStateRef.current;
+    if (isBottom) {
+      const delta = startCoord - e.clientY;
+      const next = Math.max(200, Math.min(window.innerHeight - 160, startSize + delta));
+      setPanelHeight(next);
+    } else {
+      const delta = panelPos === "left" ? e.clientX - startCoord : startCoord - e.clientX;
+      const next = Math.max(300, Math.min(window.innerWidth - 320, startSize + delta));
+      setPanelWidth(next);
+    }
+  };
+
+  const onDragEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStateRef.current) {
+      dragStateRef.current = null;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   const runSelectionStream = async (
     action: SelectionAction | "follow_up",
     selectedText: string,
     opts: { sectionId?: string; question?: string; threadId?: string } = {}
   ) => {
+    setPanelVisible(true);
     setActiveTab("selection");
     setPendingSelection(null);
     setSelectionState({
@@ -209,14 +394,7 @@ export default function PaperWorkspacePage({
     setTimeout(() => setHighlightedSectionId(null), 2600);
   };
 
-  const copyBibtex = async () => {
-    if (!workspace?.ast?.bibtex) return;
-    await navigator.clipboard.writeText(workspace.ast.bibtex);
-    setCopiedBibtex(true);
-    setTimeout(() => setCopiedBibtex(false), 2000);
-  };
-
-  const handleHighlightSelection = async () => {
+  const handleHighlightSelection = async (color: HighlightColor) => {
     if (!pendingSelection) return;
     try {
       await apiFetch(`/api/v1/papers/${paperId}/highlights`, {
@@ -225,7 +403,7 @@ export default function PaperWorkspacePage({
           quote: pendingSelection.text,
           sectionId: pendingSelection.sectionId ?? null,
           page: pdfPage,
-          color: "yellow",
+          color,
         }),
       });
     } finally {
@@ -248,6 +426,7 @@ export default function PaperWorkspacePage({
           },
         }),
       });
+      setPanelVisible(true);
       setActiveTab("notes");
       void fetchWorkspace();
     } finally {
@@ -258,257 +437,466 @@ export default function PaperWorkspacePage({
   const status = liveStatus?.status ?? workspace?.paper.status;
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
-      <Navbar />
+    <>
+      <KeyboardShortcuts
+        onSelectTab={(tab) => {
+          setPanelVisible(true);
+          setActiveTab(tab);
+        }}
+        onTogglePanel={() => setPanelVisible((v) => !v)}
+        onToggleFocusMode={toggleFocusMode}
+      />
 
-      {/* Workspace Toolbar */}
-      <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-surface px-4 text-xs">
-        <div className="flex min-w-0 items-center gap-2">
-          <Link
-            href="/library"
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Library
-          </Link>
-          <span className="truncate font-medium text-foreground">
-            {workspace?.paper.title || "Loading paper…"}
-          </span>
-        </div>
-
-        {workspace?.ast && (
-          <div className="flex items-center gap-1.5">
+      <div className="flex h-screen flex-col overflow-hidden bg-background text-foreground">
+        {/* Single sleek v1 h-12 reader header (no double navbar!) */}
+        {!focusMode && (
+          <header className="relative z-30 flex h-12 shrink-0 items-center gap-2 border-b border-border/50 bg-background px-4">
             <button
               type="button"
-              onClick={() => setShowOutline((v) => !v)}
-              title="Toggle outline"
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-medium transition-colors ${
-                showOutline
-                  ? "border-border bg-secondary text-foreground"
-                  : "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground"
-              }`}
+              onClick={() => router.push("/dashboard")}
+              className="-ml-1 shrink-0 rounded-md p-1 text-muted-foreground/80 transition-colors hover:text-foreground ring-focus"
+              aria-label="Back to dashboard"
+              title="Back to dashboard"
             >
-              <ListTree className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Outline</span>
+              <svg
+                className="h-4 w-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={1.75}
+                aria-hidden
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"
+                />
+              </svg>
             </button>
+            <Image
+              src="/logo.png"
+              alt="Know"
+              width={18}
+              height={18}
+              className="shrink-0 rounded-md opacity-90"
+            />
+            <div className="mx-0.5 h-3.5 w-px shrink-0 bg-border/70" />
 
-            <div className="inline-flex rounded-lg border border-border/80 bg-muted/60 p-0.5">
-              <button
-                type="button"
-                onClick={() => setReaderMode("markdown")}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 font-medium transition-colors ${
-                  readerMode === "markdown"
-                    ? "bg-surface text-foreground shadow-[var(--shadow-xs)]"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <BookOpen className="h-3 w-3" />
-                Markdown
-              </button>
-              <button
-                type="button"
-                onClick={() => setReaderMode("pdf")}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 font-medium transition-colors ${
-                  readerMode === "pdf"
-                    ? "bg-surface text-foreground shadow-[var(--shadow-xs)]"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <FileText className="h-3 w-3" />
-                PDF
-              </button>
-              <button
-                type="button"
-                onClick={() => setReaderMode("split")}
-                className={`hidden items-center gap-1 rounded-md px-2.5 py-0.5 font-medium transition-colors lg:inline-flex ${
-                  readerMode === "split"
-                    ? "bg-surface text-foreground shadow-[var(--shadow-xs)]"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Columns2 className="h-3 w-3" />
-                Split
-              </button>
+            {/* Editable paper title */}
+            <div className="flex min-w-0 flex-1 items-center">
+              {editingTitle ? (
+                <input
+                  autoFocus
+                  value={titleDraft}
+                  onChange={(e) => setTitleDraft(e.target.value)}
+                  onBlur={() => void handleRenamePaper()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void handleRenamePaper();
+                    if (e.key === "Escape") setEditingTitle(false);
+                  }}
+                  className="w-full max-w-md rounded border border-border-strong bg-background px-2 py-0.5 text-[13px] font-medium text-foreground outline-none"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!workspace?.paper.title) return;
+                    setTitleDraft(workspace.paper.title);
+                    setEditingTitle(true);
+                  }}
+                  title="Click to rename paper"
+                  className="max-w-full truncate rounded px-1 py-0.5 text-left text-[13px] font-medium tracking-[-0.005em] text-foreground transition-colors hover:bg-accent/50"
+                >
+                  {workspace?.paper.title || "Loading paper…"}
+                </button>
+              )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setFontFamily((f) => (f === "serif" ? "sans" : "serif"))}
-              title={fontFamily === "serif" ? "Switch to sans-serif reading face" : "Switch to serif reading face"}
-              aria-label="Toggle reading font"
-              className="inline-flex items-center gap-1 rounded-md border border-border/80 bg-surface px-2 py-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <Type className="h-3.5 w-3.5" />
-            </button>
+            {workspace?.ast && (
+              <div className="flex shrink-0 items-center gap-1.5">
+                {/* Folder assignment */}
+                <div ref={folderRef} className="relative hidden md:block">
+                  <button
+                    type="button"
+                    onClick={() => setFolderMenuOpen((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground/90"
+                    title="Assign to folder"
+                  >
+                    <Folder className="h-3.5 w-3.5" aria-hidden />
+                    <span className="max-w-[90px] truncate">
+                      {workspace.paper.folder || "No folder"}
+                    </span>
+                  </button>
+                  {folderMenuOpen && (
+                    <div className="absolute right-0 top-full z-50 mt-1 w-56 space-y-1.5 rounded-lg border border-border/60 bg-popover p-2 shadow-[var(--shadow-md)]">
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveFolder(null)}
+                        className={`w-full rounded-md px-2 py-1.5 text-left text-[11.5px] transition-colors ${
+                          !workspace.paper.folder ? "bg-accent font-medium" : "hover:bg-accent/50"
+                        }`}
+                      >
+                        Unfiled
+                      </button>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (folderDraft.trim()) void handleSaveFolder(folderDraft.trim());
+                        }}
+                        className="flex gap-1 border-t border-border/50 pt-1.5"
+                      >
+                        <input
+                          value={folderDraft}
+                          onChange={(e) => setFolderDraft(e.target.value)}
+                          placeholder="Folder name…"
+                          className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 text-[11.5px] outline-none focus:border-border-strong"
+                        />
+                        <button
+                          type="submit"
+                          className="rounded-md bg-foreground px-2 py-1 text-[11px] font-medium text-background"
+                        >
+                          Save
+                        </button>
+                      </form>
+                    </div>
+                  )}
+                </div>
 
-            <button
-              type="button"
-              onClick={() => void copyBibtex()}
-              className="inline-flex items-center gap-1 rounded-md border border-border/80 bg-surface px-2.5 py-1 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              {copiedBibtex ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
-              <span className="hidden sm:inline">{copiedBibtex ? "Copied" : "BibTeX"}</span>
-            </button>
+                {/* Outline toggle */}
+                <button
+                  type="button"
+                  onClick={() => setShowOutline((v) => !v)}
+                  title="Toggle section outline"
+                  aria-pressed={showOutline}
+                  className={`hidden items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors lg:inline-flex ${
+                    showOutline
+                      ? "bg-accent text-foreground"
+                      : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                  }`}
+                >
+                  <ListTree className="h-3.5 w-3.5" aria-hidden />
+                  Outline
+                </button>
 
-            <ExportMenu
-              paperId={paperId}
-              paperTitle={workspace.paper.title}
-              tier={me?.user.tier ?? "free"}
+                {/* Markdown / PDF / Split segmented pill */}
+                <div className="inline-flex rounded-md border border-border/60 bg-muted/40 p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setReaderMode("markdown")}
+                    className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium transition-colors ${
+                      readerMode === "markdown"
+                        ? "bg-background text-foreground shadow-[var(--shadow-xs)]"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <BookOpen className="h-3 w-3" aria-hidden />
+                    <span className="hidden sm:inline">Markdown</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReaderMode("pdf")}
+                    className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium transition-colors ${
+                      readerMode === "pdf"
+                        ? "bg-background text-foreground shadow-[var(--shadow-xs)]"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <FileText className="h-3 w-3" aria-hidden />
+                    <span className="hidden sm:inline">PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReaderMode("split")}
+                    className={`hidden items-center gap-1 rounded px-2 py-0.5 font-medium transition-colors xl:inline-flex ${
+                      readerMode === "split"
+                        ? "bg-background text-foreground shadow-[var(--shadow-xs)]"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <Columns2 className="h-3 w-3" aria-hidden />
+                    Split
+                  </button>
+                </div>
+
+                {/* v1 Aa ReaderFontMenu */}
+                <ReaderFontMenu prefs={readerPrefs} onChange={updateReaderPrefs} />
+
+                {/* Citations (BibTeX modal) */}
+                <button
+                  type="button"
+                  onClick={() => setBibtexOpen(true)}
+                  className="hidden items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground sm:inline-flex"
+                  title="Export BibTeX citation"
+                >
+                  Citation
+                </button>
+
+                {/* Phase 2 Exports */}
+                <ExportMenu
+                  paperId={paperId}
+                  paperTitle={workspace.paper.title}
+                  tier={me?.user.tier ?? "free"}
+                />
+
+                {/* Show / Hide Analysis */}
+                <button
+                  type="button"
+                  onClick={() => setPanelVisible((v) => !v)}
+                  className={`shrink-0 px-1.5 text-[11.5px] font-medium transition-colors ${
+                    panelVisible
+                      ? "text-foreground"
+                      : "text-muted-foreground hover:text-foreground/90"
+                  }`}
+                >
+                  {panelVisible ? "Hide Analysis" : "Show Analysis"}
+                </button>
+
+                {/* Focus Mode */}
+                <button
+                  type="button"
+                  onClick={toggleFocusMode}
+                  title="Focus mode (⌘⇧F)"
+                  aria-label="Enter focus mode"
+                  className="shrink-0 rounded-md p-1 text-muted-foreground/75 transition-colors hover:text-foreground ring-focus"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" aria-hidden />
+                </button>
+              </div>
+            )}
+
+            <ThemeToggle />
+            <UserMenu />
+          </header>
+        )}
+
+        {/* Main Content Area */}
+        {loadError ? (
+          <div className="flex flex-1 items-center justify-center p-6">
+            <div className="max-w-md rounded-xl border border-destructive/40 bg-destructive/10 p-6 text-center text-sm text-destructive">
+              <AlertCircle className="mx-auto mb-2 h-6 w-6" />
+              {loadError}
+            </div>
+          </div>
+        ) : status && status !== "ready" ? (
+          status === "failed" ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+              <AlertCircle className="h-8 w-8 text-destructive" />
+              <h2 className="text-lg font-semibold tracking-tight">OCR processing failed</h2>
+              <p className="max-w-md text-xs text-muted-foreground">
+                {liveStatus?.error || "Could not parse this PDF. Please try re-uploading."}
+              </p>
+            </div>
+          ) : (
+            <PaperLoadingScreen
+              title="Preparing your paper"
+              subtitle={liveStatus?.statusMessage || "Running academic OCR and indexing sections…"}
             />
+          )
+        ) : !workspace?.ast ? (
+          <PaperLoadingScreen
+            title="Opening paper"
+            subtitle="Loading manuscript and study tools…"
+          />
+        ) : (
+          <div
+            className={`flex min-h-0 flex-1 overflow-hidden ${isBottom ? "flex-col" : "flex-row"}`}
+          >
+            {/* Reader Column */}
+            <div
+              className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
+              style={{ order: panelPos === "left" ? 3 : 1 }}
+            >
+              {/* Collapsible Section Outline */}
+              {showOutline && !focusMode && (
+                <nav
+                  aria-label="Paper outline"
+                  className="hidden w-52 shrink-0 overflow-y-auto border-r border-border/50 bg-card/50 p-3 lg:block"
+                >
+                  <div className="mb-2 flex items-center justify-between px-2 py-1">
+                    <span className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Contents
+                    </span>
+                    <span className="font-mono text-[10.5px] tabular-nums text-muted-foreground">
+                      {workspace.ast.sections.length}
+                    </span>
+                  </div>
+                  <ul className="space-y-0.5 text-[12px]">
+                    {workspace.ast.sections.map((s) => {
+                      const active = highlightedSectionId === s.id;
+                      return (
+                        <li key={s.id}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleNavigateCitation({
+                                kind: "section",
+                                refId: s.id,
+                                label: s.title,
+                              })
+                            }
+                            className={`w-full truncate rounded-md px-2 py-1.5 text-left transition-colors ${
+                              active
+                                ? "bg-accent font-medium text-foreground"
+                                : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                            }`}
+                            style={{ paddingLeft: `${Math.min(3, s.level - 1) * 10 + 8}px` }}
+                          >
+                            {s.number && (
+                              <span className="mr-1.5 font-mono text-[10.5px] tabular-nums opacity-70">
+                                {s.number}
+                              </span>
+                            )}
+                            {s.title}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </nav>
+              )}
+
+              {(readerMode === "markdown" || readerMode === "split") && (
+                <div className="min-w-0 flex-1 overflow-y-auto">
+                  <MarkdownReader
+                    ast={workspace.ast}
+                    figureUrls={workspace.figureUrls}
+                    readerPrefs={readerPrefs}
+                    highlightedSectionId={highlightedSectionId}
+                    onTextSelected={(sel) => setPendingSelection(sel)}
+                    onInspectFigure={(figId) => {
+                      setSelectedFigureId(figId);
+                      setPanelVisible(true);
+                      setActiveTab("figures");
+                    }}
+                  />
+                </div>
+              )}
+
+              {(readerMode === "pdf" || readerMode === "split") && workspace.pdfUrl && (
+                <div className="min-w-0 flex-1 border-l border-border">
+                  <PdfViewer
+                    pdfUrl={workspace.pdfUrl}
+                    initialPage={pdfPage}
+                    onPageChange={setPdfPage}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* v1 Draggable Resize Handle */}
+            {panelVisible && (
+              <div
+                onPointerDown={onDragStart}
+                onPointerMove={onDragMove}
+                onPointerUp={onDragEnd}
+                onPointerCancel={onDragEnd}
+                onLostPointerCapture={onDragEnd}
+                role="separator"
+                aria-orientation={isBottom ? "horizontal" : "vertical"}
+                aria-label="Resize analysis panel"
+                style={{ order: 2 }}
+                className={`drag-handle group relative z-10 flex shrink-0 items-center justify-center ${
+                  isBottom ? "h-2.5 w-full cursor-row-resize" : "h-full w-2 cursor-col-resize"
+                }`}
+              >
+                <div
+                  className={`pointer-events-none rounded-full bg-foreground/10 transition-colors group-hover:bg-foreground/30 ${
+                    isBottom ? "h-[2px] w-10" : "h-10 w-[2px]"
+                  }`}
+                />
+              </div>
+            )}
+
+            {/* Dockable, Resizable Study Analysis Pane */}
+            {panelVisible && (
+              <div
+                className={`relative z-20 shrink-0 overflow-hidden ${
+                  isBottom
+                    ? "border-t border-border bg-background"
+                    : panelPos === "right"
+                      ? "know-reader-analysis-shell know-reader-analysis-shell-right"
+                      : "know-reader-analysis-shell know-reader-analysis-shell-left"
+                }`}
+                style={{
+                  order: panelPos === "left" ? 1 : 3,
+                  ...(isBottom ? { height: panelHeight } : { width: panelWidth }),
+                }}
+              >
+                <AnalysisPane
+                  paperId={paperId}
+                  ast={workspace.ast}
+                  figureUrls={workspace.figureUrls}
+                  tier={me?.user.tier ?? "free"}
+                  activeTab={activeTab}
+                  onTabChange={setActiveTab}
+                  capability={capability}
+                  onCapabilityChange={setCapability}
+                  selectionState={selectionState}
+                  onFollowUpSelection={async (question) => {
+                    if (!selectionState) return;
+                    await runSelectionStream("follow_up", selectionState.selectedText, {
+                      question,
+                      threadId: selectionState.threadId,
+                    });
+                  }}
+                  initialAnalyses={workspace.analyses}
+                  initialNotes={workspace.notes}
+                  selectedFigureId={selectedFigureId}
+                  onSelectFigureId={setSelectedFigureId}
+                  onNavigateCitation={handleNavigateCitation}
+                  onRefreshUsage={refreshMe}
+                  panelPosition={panelPos}
+                  onCyclePosition={cyclePanelPosition}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Focus mode floating exit & panel chip */}
+        {focusMode && (
+          <div className="fixed bottom-4 right-4 z-50 flex items-center gap-1.5 rounded-lg border border-border/60 bg-popover/95 px-2 py-1 text-[11px] shadow-[var(--shadow-md)] backdrop-blur-sm">
+            <button
+              type="button"
+              onClick={() => setPanelVisible((v) => !v)}
+              className="rounded px-2 py-1 font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              {panelVisible ? "Hide Analysis" : "Show Analysis"}
+            </button>
+            <div className="h-3.5 w-px bg-border" />
+            <button
+              type="button"
+              onClick={toggleFocusMode}
+              className="inline-flex items-center gap-1 rounded px-2 py-1 font-medium text-foreground transition-colors hover:bg-accent"
+            >
+              <Minimize2 className="h-3 w-3" aria-hidden />
+              Exit focus (Esc)
+            </button>
           </div>
         )}
       </div>
 
-      {/* Main Content */}
-      {loadError ? (
-        <div className="flex flex-1 items-center justify-center p-6">
-          <div className="max-w-md rounded-xl border border-destructive/40 bg-destructive/10 p-6 text-center text-sm text-destructive">
-            <AlertCircle className="mx-auto mb-2 h-6 w-6" />
-            {loadError}
-          </div>
-        </div>
-      ) : status && status !== "ready" ? (
-        status === "failed" ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-            <AlertCircle className="h-8 w-8 text-destructive" />
-            <h2 className="text-lg font-semibold tracking-tight">OCR processing failed</h2>
-            <p className="max-w-md text-xs text-muted-foreground">
-              {liveStatus?.error || "Could not parse this PDF. Please try re-uploading."}
-            </p>
-          </div>
-        ) : (
-          <PaperLoadingScreen
-            title="Preparing your paper"
-            subtitle={liveStatus?.statusMessage || "Running academic OCR and indexing sections…"}
-          />
-        )
-      ) : !workspace?.ast ? (
-        <PaperLoadingScreen
-          title="Opening paper"
-          subtitle="Loading manuscript and study tools…"
-        />
-      ) : (
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          {/* Collapsible Section Outline */}
-          {showOutline && (
-            <nav
-              aria-label="Paper outline"
-              className="hidden w-56 shrink-0 overflow-y-auto border-r border-border/60 bg-card/70 p-3 lg:block"
-            >
-              <div className="mb-2 flex items-center justify-between px-2 py-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Contents
-                </span>
-                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                  {workspace.ast.sections.length}
-                </span>
-              </div>
-              <ul className="space-y-0.5 text-xs">
-                {workspace.ast.sections.map((s) => {
-                  const active = highlightedSectionId === s.id;
-                  return (
-                    <li key={s.id}>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleNavigateCitation({
-                            kind: "section",
-                            refId: s.id,
-                            label: s.title,
-                          })
-                        }
-                        className={`w-full truncate rounded-md px-2 py-1.5 text-left transition-colors ${
-                          active
-                            ? "bg-secondary font-medium text-foreground"
-                            : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                        }`}
-                        style={{ paddingLeft: `${Math.min(3, s.level - 1) * 10 + 8}px` }}
-                      >
-                        {s.number && (
-                          <span className="mr-1.5 font-mono text-[11px] tabular-nums opacity-70">
-                            {s.number}
-                          </span>
-                        )}
-                        {s.title}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </nav>
-          )}
-
-          {/* Reader Pane */}
-          <div className="flex min-w-0 flex-1 overflow-hidden bg-background">
-            {(readerMode === "markdown" || readerMode === "split") && (
-              <div className="min-w-0 flex-1 overflow-y-auto">
-                <MarkdownReader
-                  ast={workspace.ast}
-                  figureUrls={workspace.figureUrls}
-                  fontFamily={fontFamily}
-                  highlightedSectionId={highlightedSectionId}
-                  onTextSelected={(sel) => setPendingSelection(sel)}
-                  onInspectFigure={(figId) => {
-                    setSelectedFigureId(figId);
-                    setActiveTab("figures");
-                  }}
-                />
-              </div>
-            )}
-
-            {(readerMode === "pdf" || readerMode === "split") && workspace.pdfUrl && (
-              <div className="min-w-0 flex-1 border-l border-border">
-                <PdfViewer
-                  pdfUrl={workspace.pdfUrl}
-                  initialPage={pdfPage}
-                  onPageChange={setPdfPage}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Right-hand Study Analysis Pane */}
-          <div className="w-[380px] shrink-0 xl:w-[440px]">
-            <AnalysisPane
-              paperId={paperId}
-              ast={workspace.ast}
-              figureUrls={workspace.figureUrls}
-              tier={me?.user.tier ?? "free"}
-              activeTab={activeTab}
-              onTabChange={setActiveTab}
-              capability={capability}
-              onCapabilityChange={setCapability}
-              selectionState={selectionState}
-              onFollowUpSelection={async (question) => {
-                if (!selectionState) return;
-                await runSelectionStream("follow_up", selectionState.selectedText, {
-                  question,
-                  threadId: selectionState.threadId,
-                });
-              }}
-              initialAnalyses={workspace.analyses}
-              initialNotes={workspace.notes}
-              selectedFigureId={selectedFigureId}
-              onSelectFigureId={setSelectedFigureId}
-              onNavigateCitation={handleNavigateCitation}
-              onRefreshUsage={refreshMe}
-            />
-          </div>
-        </div>
-      )}
-
       <SelectionToolbar
         selectedText={pendingSelection?.text || ""}
+        rect={pendingSelection?.rect}
         onAction={(action) => {
           if (!pendingSelection) return;
           void runSelectionStream(action, pendingSelection.text, {
             sectionId: pendingSelection.sectionId,
           });
         }}
-        onHighlight={() => void handleHighlightSelection()}
+        onHighlight={(color) => void handleHighlightSelection(color)}
         onSaveNote={() => void handleSaveSelectionNote()}
         onDismiss={() => setPendingSelection(null)}
       />
-    </div>
+
+      <BibtexModal
+        open={bibtexOpen}
+        onClose={() => setBibtexOpen(false)}
+        bibtex={workspace?.ast?.bibtex || ""}
+        label={workspace?.paper.title || "Current paper"}
+        count={workspace?.ast?.bibtex ? 1 : 0}
+      />
+    </>
   );
 }

@@ -1,12 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   Compass,
   Image as ImageIcon,
   Lock,
   MessageSquare,
+  MoreHorizontal,
+  PanelBottom,
+  PanelLeft,
+  PanelRight,
   Plus,
   Send,
   ShieldAlert,
@@ -39,6 +43,8 @@ export type AnalysisTab =
   | "qa"
   | "figures"
   | "notes";
+
+export type PanelPosition = "right" | "bottom" | "left";
 
 export interface SelectionState {
   threadId?: string;
@@ -75,6 +81,8 @@ interface AnalysisPaneProps {
   onSelectFigureId: (id: string | null) => void;
   onNavigateCitation: (citation: CitationRef) => void;
   onRefreshUsage: () => Promise<void>;
+  panelPosition?: PanelPosition;
+  onCyclePosition?: () => void;
 }
 
 const TABS: Array<{
@@ -84,13 +92,20 @@ const TABS: Array<{
 }> = [
   { id: "selection", label: "Selection" },
   { id: "summary", label: "Summary" },
-  { id: "pre_reading", label: "Prep", feature: "pre_reading" },
+  { id: "pre_reading", label: "Prepare", feature: "pre_reading" },
   { id: "assumptions", label: "Assumptions", feature: "assumptions" },
-  { id: "practice", label: "Practice", feature: "derivation" },
   { id: "qa", label: "Q&A" },
   { id: "figures", label: "Figures", feature: "figures" },
+  { id: "practice", label: "Practice", feature: "derivation" },
   { id: "notes", label: "Notes", feature: "notes" },
 ];
+
+const ANALYSIS_SCALES = [0.88, 0.94, 1, 1.08, 1.16];
+const ANALYSIS_FONT_VARS = {
+  sans: "var(--font-sans)",
+  serif: "var(--font-serif)",
+  mono: "var(--font-mono)",
+} as const;
 
 export function AnalysisPane({
   paperId,
@@ -109,7 +124,38 @@ export function AnalysisPane({
   onSelectFigureId,
   onNavigateCitation,
   onRefreshUsage,
+  panelPosition = "right",
+  onCyclePosition,
 }: AnalysisPaneProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [fontScale, setFontScale] = useState(1);
+  const [fontFamily, setFontFamily] = useState<"sans" | "serif" | "mono">("sans");
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  const bumpFontScale = (delta: -1 | 1) => {
+    const idx = ANALYSIS_SCALES.findIndex((s) => Math.abs(s - fontScale) < 0.03);
+    const base = idx >= 0 ? idx : 2;
+    const next = Math.max(0, Math.min(ANALYSIS_SCALES.length - 1, base + delta));
+    setFontScale(ANALYSIS_SCALES[next]);
+  };
   const [followUpInput, setFollowUpInput] = useState("");
   const [qaInput, setQaInput] = useState("");
   const [qaThreadId, setQaThreadId] = useState<string | undefined>();
@@ -266,47 +312,164 @@ export function AnalysisPane({
   const activeFigure =
     ast.figures.find((f) => f.id === selectedFigureId) ?? ast.figures[0] ?? null;
 
+  const PositionIcon =
+    panelPosition === "bottom"
+      ? PanelBottom
+      : panelPosition === "left"
+        ? PanelLeft
+        : PanelRight;
+
+  const positionLabel =
+    panelPosition === "right" ? "Right" : panelPosition === "bottom" ? "Bottom" : "Left";
+
   return (
-    <aside className="flex h-full flex-col border-l border-border bg-card">
-      {/* Header: tabs + capability selector */}
-      <div className="border-b border-border bg-surface px-3.5 py-2.5">
-        <div className="mb-2.5 flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Study Assistant
-          </span>
-          <CapabilitySelector
-            tier={tier}
-            value={capability}
-            onChange={onCapabilityChange}
-          />
+    <aside className="flex h-full flex-col bg-background">
+      {/* v1 sleek h-10 underline tab strip */}
+      <div className="flex h-10 min-w-0 shrink-0 items-center gap-1 border-b border-border/40 bg-muted/[0.06] px-3 dark:bg-muted/[0.08]">
+        <div className="analysis-tab-strip-scroll min-h-0 min-w-0 flex-1 touch-pan-x overflow-x-auto overflow-y-hidden overscroll-x-contain">
+          <div role="tablist" aria-label="Analysis tabs" className="inline-flex h-10 w-max flex-nowrap items-stretch gap-0.5">
+            {TABS.map((tab) => {
+              const locked = tab.feature ? !hasFeature(tier, tab.feature) : false;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => onTabChange(tab.id)}
+                  className={`relative inline-flex shrink-0 items-center gap-1 px-2.5 text-[12px] font-medium transition-colors ${
+                    active
+                      ? "text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  } ${locked ? "opacity-60" : ""}`}
+                >
+                  <span>{tab.label}</span>
+                  {tab.id === "selection" && selectionState?.streaming && (
+                    <span className="ml-0.5 h-1.5 w-1.5 animate-pulse rounded-full bg-foreground" />
+                  )}
+                  {locked && <Lock className="h-2.5 w-2.5 opacity-60" aria-hidden />}
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <div className="flex gap-1 overflow-x-auto pb-0.5">
-          {TABS.map((tab) => {
-            const locked = tab.feature ? !hasFeature(tier, tab.feature) : false;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onTabChange(tab.id)}
-                className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                  active
-                    ? "bg-foreground text-background"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                }`}
-              >
-                {tab.label}
-                {locked && <Lock className="h-3 w-3 opacity-70" />}
-              </button>
-            );
-          })}
+
+        {/* v1 AnalysisPanelMenu overflow button */}
+        <div ref={menuRef} className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-label="Analysis panel options"
+            aria-expanded={menuOpen}
+            title="Panel options, typography, and dock position"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground ring-focus"
+          >
+            <MoreHorizontal className="h-4 w-4" aria-hidden />
+          </button>
+
+          {menuOpen && (
+            <div className="absolute right-0 top-full z-50 mt-1.5 w-60 space-y-3 rounded-xl border border-border/60 bg-popover p-3 text-popover-foreground shadow-[var(--shadow-lg)]">
+              <div>
+                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/75">
+                  Reasoning depth
+                </p>
+                <div className="px-0.5">
+                  <CapabilitySelector
+                    tier={tier}
+                    value={capability}
+                    onChange={onCapabilityChange}
+                  />
+                </div>
+              </div>
+
+              <div className="h-px bg-border/50" />
+
+              <div>
+                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/75">
+                  Text size
+                </p>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => bumpFontScale(-1)}
+                    className="flex-1 rounded-md border border-border/50 px-2 py-1 text-[11px] hover:bg-accent/40"
+                  >
+                    A−
+                  </button>
+                  <span className="min-w-[2.5rem] text-center text-[10.5px] tabular-nums text-muted-foreground">
+                    {Math.round(fontScale * 100)}%
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => bumpFontScale(1)}
+                    className="flex-1 rounded-md border border-border/50 px-2 py-1 text-[11px] hover:bg-accent/40"
+                  >
+                    A+
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/75">
+                  Font family
+                </p>
+                <div className="grid grid-cols-3 gap-1">
+                  {(["sans", "serif", "mono"] as const).map((fam) => (
+                    <button
+                      key={fam}
+                      type="button"
+                      onClick={() => setFontFamily(fam)}
+                      className={`h-7 rounded-md border text-[11px] font-medium capitalize transition-colors ${
+                        fontFamily === fam
+                          ? "border-foreground/35 bg-accent/50 text-foreground"
+                          : "border-border/50 text-muted-foreground hover:bg-accent/40"
+                      }`}
+                      style={{ fontFamily: ANALYSIS_FONT_VARS[fam] }}
+                    >
+                      {fam}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {onCyclePosition && (
+                <>
+                  <div className="h-px bg-border/50" />
+                  <div>
+                    <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/75">
+                      Pane position
+                    </p>
+                    <button
+                      type="button"
+                      onClick={onCyclePosition}
+                      className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent/50"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <PositionIcon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                        {positionLabel}
+                      </span>
+                      <span className="text-[10.5px] text-muted-foreground">Cycle →</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Body */}
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+        <div
+          className="analysis-pane-v2 mx-auto w-full max-w-3xl px-4 py-5 md:px-6 md:py-6"
+          style={{
+            ["--analysis-font-scale" as string]: fontScale,
+            ["--analysis-font-family" as string]: ANALYSIS_FONT_VARS[fontFamily],
+          }}
+        >
         {analyzeError && (
-          <div className="mb-3 border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+          <div className="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
             {analyzeError}
           </div>
         )}
@@ -835,6 +998,7 @@ export function AnalysisPane({
             )}
           </div>
         )}
+        </div>
       </div>
     </aside>
   );

@@ -1,10 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Navbar } from "@/components/ui/Navbar";
+import { useState } from "react";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { useAuth } from "@/components/providers/AuthProvider";
 
 export default function SignUpPage() {
@@ -29,7 +29,7 @@ export default function SignUpPage() {
     try {
       if (isUpgradingGuest) await upgradeGuestWithGoogle();
       else await signInWithGoogle();
-      router.push("/library");
+      router.push("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Google sign-up failed.");
     } finally {
@@ -44,7 +44,7 @@ export default function SignUpPage() {
     try {
       if (isUpgradingGuest) await upgradeGuestWithEmail(email.trim(), password);
       else await signUpWithEmail(email.trim(), password);
-      router.push("/library");
+      router.push("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create account.");
     } finally {
@@ -53,78 +53,84 @@ export default function SignUpPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <Navbar />
-      <main className="flex flex-1 items-center justify-center p-5 sm:p-8">
-        <div className="w-full max-w-sm rounded-xl border border-border/70 bg-surface p-7 shadow-[var(--shadow-sm)]">
-          <div className="mb-4 flex items-center gap-2.5">
-            <Image src="/logo.png" alt="Know" width={28} height={28} className="rounded-md" />
-            <h1 className="text-xl font-semibold tracking-tight">
-              {isUpgradingGuest ? "Keep your trial paper" : "Create your account"}
-            </h1>
-          </div>
-          <p className="text-xs leading-relaxed text-muted-foreground">
+    <div className="bg-mesh relative flex min-h-screen flex-col items-center justify-center bg-background px-4 py-16 text-foreground">
+      <div className="absolute right-4 top-4">
+        <ThemeToggle />
+      </div>
+
+      <div className="mb-8 flex flex-col items-center gap-4">
+        <Link href="/" className="flex flex-col items-center gap-3 rounded-xl ring-focus">
+          <Image src="/logo.png" alt="Know" width={48} height={48} priority className="rounded-xl" />
+          <span className="text-[15px] font-semibold tracking-[-0.03em] text-foreground">Know</span>
+        </Link>
+        <div className="text-center">
+          <h1 className="font-display text-[24px] font-bold tracking-[-0.03em] text-foreground">
+            {isUpgradingGuest ? "Keep your trial paper" : "Create your account"}
+          </h1>
+          <p className="mt-1 text-[13px] text-muted-foreground">
             {isUpgradingGuest
-              ? "Sign up to save your guest trial paper permanently and unlock 3 free papers."
-              : "Start free with up to 3 papers, clean LaTeX Markdown, and grounded Q&A."}
-          </p>
-
-          {error && (
-            <div className="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {error}
-            </div>
-          )}
-
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleGoogle()}
-            className="mt-5 w-full rounded-md border border-border bg-background py-2.5 text-sm font-medium transition-colors hover:bg-accent disabled:opacity-50"
-          >
-            Continue with Google
-          </button>
-
-          <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
-            <div className="h-px flex-1 bg-border" />
-            <span>or</span>
-            <div className="h-px flex-1 bg-border" />
-          </div>
-
-          <form onSubmit={(e) => void handleEmail(e)} className="space-y-3">
-            <input
-              type="email"
-              required
-              placeholder="you@university.edu"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:border-border-strong"
-            />
-            <input
-              type="password"
-              required
-              minLength={6}
-              placeholder="Password (min. 6 characters)"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:border-border-strong"
-            />
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full rounded-md bg-foreground py-2.5 text-sm font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50"
-            >
-              {busy ? "Creating account…" : "Create free account"}
-            </button>
-          </form>
-
-          <p className="mt-5 text-center text-xs text-muted-foreground">
-            Already have an account?{" "}
-            <Link href="/sign-in" className="font-medium text-foreground underline underline-offset-4">
-              Sign in
-            </Link>
+              ? "Save your guest trial paper permanently and unlock 3 free papers."
+              : "Start reading with grounded derivations and anchored notes"}
           </p>
         </div>
-      </main>
+      </div>
+
+      <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-[var(--shadow-md)]">
+        {error && (
+          <div className="mb-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[12px] text-destructive">
+            {error}
+          </div>
+        )}
+
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void handleGoogle()}
+          className="w-full rounded-xl border border-border bg-background py-2.5 text-[13.5px] font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+        >
+          Continue with Google
+        </button>
+
+        <div className="my-4 flex items-center gap-3 text-[12px] text-muted-foreground">
+          <div className="h-px flex-1 bg-border" />
+          <span>or</span>
+          <div className="h-px flex-1 bg-border" />
+        </div>
+
+        <form onSubmit={(e) => void handleEmail(e)} className="space-y-3">
+          <input
+            type="email"
+            required
+            placeholder="you@university.edu"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] text-foreground outline-none focus:border-border-strong"
+          />
+          <input
+            type="password"
+            required
+            minLength={6}
+            placeholder="Password (min. 6 characters)"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-[13.5px] text-foreground outline-none focus:border-border-strong"
+          />
+          <button
+            type="submit"
+            disabled={busy}
+            className="btn-primary-glass w-full rounded-xl py-2.5 text-[13.5px] font-medium disabled:opacity-50"
+          >
+            {busy ? "Creating account…" : "Create free account"}
+          </button>
+        </form>
+
+        <p className="mt-5 text-center text-[12.5px] text-muted-foreground">
+          Already have an account?{" "}
+          <Link href="/sign-in" className="font-medium text-foreground hover:opacity-80">
+            Sign in
+          </Link>
+        </p>
+      </div>
     </div>
   );
 }

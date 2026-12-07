@@ -7,20 +7,37 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import { Image as ImageIcon, MessageSquare } from "lucide-react";
 import type { PaperAST } from "@/lib/paper/schema";
+import type { ReaderPrefs } from "@/components/reader/ReaderFontMenu";
 
 interface MarkdownReaderProps {
   ast: PaperAST;
   figureUrls: Record<string, string>;
-  fontFamily: "serif" | "sans";
+  readerPrefs: ReaderPrefs;
   highlightedSectionId?: string | null;
-  onTextSelected: (selection: { text: string; sectionId?: string }) => void;
+  onTextSelected: (selection: {
+    text: string;
+    sectionId?: string;
+    rect?: { top: number; left: number; width: number; bottom: number };
+  }) => void;
   onInspectFigure: (figureId: string) => void;
 }
+
+const WIDTH_CLASS = {
+  compact: "max-w-[58ch]",
+  standard: "max-w-[70ch]",
+  wide: "max-w-[86ch]",
+} as const;
+
+const FAMILY_CLASS = {
+  serif: "font-serif",
+  sans: "font-sans",
+  mono: "font-mono",
+} as const;
 
 export function MarkdownReader({
   ast,
   figureUrls,
-  fontFamily,
+  readerPrefs,
   highlightedSectionId,
   onTextSelected,
   onInspectFigure,
@@ -40,14 +57,30 @@ export function MarkdownReader({
       node = node.parentNode;
     }
 
-    onTextSelected({ text: text.slice(0, 6000), sectionId });
+    let rect: { top: number; left: number; width: number; bottom: number } | undefined;
+    if (sel && sel.rangeCount > 0) {
+      const r = sel.getRangeAt(0).getBoundingClientRect();
+      if (r.width > 0 || r.height > 0) {
+        rect = { top: r.top, left: r.left, width: r.width, bottom: r.bottom };
+      }
+    }
+
+    onTextSelected({ text: text.slice(0, 6000), sectionId, rect });
   }, [onTextSelected]);
+
+  const styleClass =
+    readerPrefs.layoutStyle === "journal"
+      ? "know-prose--journal"
+      : readerPrefs.layoutStyle === "plain"
+        ? "know-prose--plain"
+        : "";
 
   return (
     <article
       onMouseUp={handleMouseUp}
-      className={`mx-auto max-w-[74ch] px-6 py-10 pb-28 sm:px-10 ${
-        fontFamily === "serif" ? "font-serif" : "font-sans"
+      style={{ ["--reader-font-scale" as string]: readerPrefs.fontScale }}
+      className={`mx-auto px-6 py-10 pb-28 sm:px-10 ${WIDTH_CLASS[readerPrefs.layoutWidth]} ${
+        FAMILY_CLASS[readerPrefs.fontFamily]
       }`}
     >
       {/* Paper Front Matter Header */}
@@ -61,7 +94,7 @@ export function MarkdownReader({
           </p>
         )}
         {(ast.frontMatter.venue || ast.frontMatter.year || ast.frontMatter.doi) && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 font-sans text-xs text-muted-foreground tabular-nums">
+          <div className="mt-3 flex flex-wrap items-center gap-2 font-sans text-xs tabular-nums text-muted-foreground">
             {ast.frontMatter.venue && (
               <span className="rounded-md border border-border/70 bg-secondary/70 px-2 py-0.5 font-medium text-secondary-foreground">
                 {ast.frontMatter.venue}
@@ -83,7 +116,7 @@ export function MarkdownReader({
       </header>
 
       {/* Sections */}
-      <div className="know-prose space-y-6">
+      <div className={`know-prose space-y-6 ${styleClass}`}>
         {ast.sections.map((section) => {
           const isHighlighted = highlightedSectionId === section.id;
           return (
@@ -93,7 +126,7 @@ export function MarkdownReader({
               data-section-id={section.id}
               className={`scroll-mt-20 rounded-lg transition-colors ${
                 isHighlighted
-                  ? "border border-highlight-border bg-highlight-wash px-4 py-3 -mx-4"
+                  ? "-mx-4 border border-highlight-border bg-highlight-wash px-4 py-3"
                   : ""
               }`}
             >

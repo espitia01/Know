@@ -26,61 +26,89 @@ colors:
   semantic-error: "oklch(0.54 0.19 25)"
   theme-light-hex: "#fbfaf7"
   theme-dark-hex: "#1c1b18"
+  preset-mint: "rgba(52, 211, 153, 0.10)"
+  preset-sky: "rgba(59, 130, 246, 0.09)"
+  preset-rose: "rgba(244, 114, 182, 0.08)"
+  preset-lavender: "rgba(167, 139, 250, 0.09)"
 typography:
   display:
     fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "3.75rem"
+    fontSize: "4rem"
     fontWeight: 600
-    lineHeight: 1.06
+    lineHeight: 1.04
+    letterSpacing: "-0.045em"
+  price:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontSize: "40px"
+    fontWeight: 600
+    lineHeight: 1.05
     letterSpacing: "-0.04em"
   headline:
     fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "2.25rem"
-    fontWeight: 600
+    fontSize: "30px"
+    fontWeight: 700
     lineHeight: 1.15
-    letterSpacing: "-0.035em"
+    letterSpacing: "-0.04em"
+  headline-sm:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontSize: "24px"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "-0.03em"
   subheading:
     fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "1.5rem"
+    fontSize: "18px"
     fontWeight: 600
-    lineHeight: 1.22
-    letterSpacing: "-0.03em"
-  section:
-    fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "1.25rem"
-    fontWeight: 600
-    lineHeight: 1.3
+    lineHeight: 1.25
     letterSpacing: "-0.025em"
-  title:
+  lead:
     fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "1.125rem"
-    fontWeight: 600
-    lineHeight: 1.35
-    letterSpacing: "-0.02em"
+    fontSize: "17px"
+    fontWeight: 400
+    lineHeight: 1.65
+    letterSpacing: "0em"
   body:
     fontFamily: "Source Serif 4, Georgia, serif"
-    fontSize: "1rem"
+    fontSize: "16px"
     fontWeight: 400
-    lineHeight: 1.78
+    lineHeight: 1.75
+    letterSpacing: "0em"
+  body-sm:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: 1.65
     letterSpacing: "0em"
   ui:
     fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "0.875rem"
+    fontSize: "14px"
     fontWeight: 400
-    lineHeight: 1.5
+    lineHeight: 1.575
+    letterSpacing: "0.0045em"
+  ui-sm:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontSize: "13px"
+    fontWeight: 400
+    lineHeight: 1.55
     letterSpacing: "0em"
   caption:
     fontFamily: "Inter, system-ui, sans-serif"
-    fontSize: "0.75rem"
-    fontWeight: 400
+    fontSize: "12px"
+    fontWeight: 500
     lineHeight: 1.5
     letterSpacing: "0em"
   label:
     fontFamily: "JetBrains Mono, ui-monospace, monospace"
-    fontSize: "0.6875rem"
+    fontSize: "11px"
     fontWeight: 500
     lineHeight: 1.4
     letterSpacing: "0em"
+  micro:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontSize: "10px"
+    fontWeight: 600
+    lineHeight: 1.35
+    letterSpacing: "0.08em"
 rounded:
   xs: "4px"
   sm: "5px"

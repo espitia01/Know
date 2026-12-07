@@ -3,26 +3,30 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { DISCORD_URL } from "@/lib/constants";
 
 export default function TermsOfServicePage() {
   const { firebaseUser } = useAuth();
-  const homeHref = firebaseUser ? "/library" : "/";
+  const homeHref = firebaseUser ? "/dashboard" : "/";
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-50 border-b border-border/50 bg-background/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-50 border-b border-border/40 bg-background">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5 sm:px-8">
           <Link href={homeHref} className="flex items-center gap-2.5">
-            <Image src="/logo.png" alt="" width={22} height={22} className="rounded-[5px]" />
-            <span className="text-sm font-semibold tracking-tight text-foreground">Know</span>
+            <Image src="/logo.png" alt="" width={22} height={22} className="rounded-[var(--radius-sm)]" />
+            <span className="text-[14px] font-semibold tracking-[-0.025em] text-foreground">Know</span>
           </Link>
-          <Link
-            href={homeHref}
-            className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
-            &larr; Back
-          </Link>
+          <div className="flex items-center gap-3">
+            <Link
+              href={homeHref}
+              className="text-[12.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              &larr; Back
+            </Link>
+            <ThemeToggle />
+          </div>
         </div>
       </header>
 
