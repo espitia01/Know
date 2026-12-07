@@ -8,18 +8,18 @@ runConfig:
 
 env:
   - variable: NEXT_PUBLIC_APP_URL
-    secret: NEXT_PUBLIC_APP_URL
+    value: https://know-d5907.web.app
     availability:
       - BUILD
       - RUNTIME
 
   - variable: NEXT_PUBLIC_FIREBASE_API_KEY
-    secret: NEXT_PUBLIC_FIREBASE_API_KEY
+    value: AIzaSyAz1-eSqc5hi04WGbBK1knIId1T2v4aMI4
     availability:
       - BUILD
       - RUNTIME
   - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
-    secret: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+    value: know-d5907.firebaseapp.com
     availability:
       - BUILD
       - RUNTIME
@@ -43,14 +43,31 @@ env:
     availability:
       - RUNTIME
   - variable: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
-    secret: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
+    value: "988239653820"
     availability:
       - BUILD
       - RUNTIME
   - variable: NEXT_PUBLIC_FIREBASE_APP_ID
-    secret: NEXT_PUBLIC_FIREBASE_APP_ID
+    value: "1:988239653820:web:d6d0ac15d00c6da42a59b9"
     availability:
       - BUILD
+      - RUNTIME
+
+  - variable: STRIPE_PRICE_SCHOLAR_MONTHLY
+    value: price_1TNSzOJ6y2ANza7g7ZBENuyi
+    availability:
+      - RUNTIME
+  - variable: STRIPE_PRICE_SCHOLAR_ANNUAL
+    value: price_1Uk9PhJ6y2ANza7gVMBMSu98
+    availability:
+      - RUNTIME
+  - variable: STRIPE_PRICE_RESEARCHER_MONTHLY
+    value: price_1TNSzfJ6y2ANza7g19GoZFPF
+    availability:
+      - RUNTIME
+  - variable: STRIPE_PRICE_RESEARCHER_ANNUAL
+    value: price_1Uk9PhJ6y2ANza7gQ2iqQZM6
+    availability:
       - RUNTIME
 
   - variable: STRIPE_SECRET_KEY
@@ -61,28 +78,10 @@ env:
     secret: STRIPE_WEBHOOK_SECRET
     availability:
       - RUNTIME
-  - variable: STRIPE_PRICE_SCHOLAR_MONTHLY
-    secret: STRIPE_PRICE_SCHOLAR_MONTHLY
-    availability:
-      - RUNTIME
-  - variable: STRIPE_PRICE_SCHOLAR_ANNUAL
-    secret: STRIPE_PRICE_SCHOLAR_ANNUAL
-    availability:
-      - RUNTIME
-  - variable: STRIPE_PRICE_RESEARCHER_MONTHLY
-    secret: STRIPE_PRICE_RESEARCHER_MONTHLY
-    availability:
-      - RUNTIME
-  - variable: STRIPE_PRICE_RESEARCHER_ANNUAL
-    secret: STRIPE_PRICE_RESEARCHER_ANNUAL
-    availability:
-      - RUNTIME
-
   - variable: DATALAB_API_KEY
     secret: DATALAB_API_KEY
     availability:
       - RUNTIME
-
   - variable: OPENROUTER_API_KEY
     secret: OPENROUTER_API_KEY
     availability:
