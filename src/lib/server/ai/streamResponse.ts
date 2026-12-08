@@ -8,6 +8,25 @@ function sseEvent(event: string, data: unknown): Uint8Array {
   return new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
+function extractReadableError(err: unknown): string {
+  if (!err) return "AI generation failed. Quota has been refunded.";
+  if (err instanceof Error) {
+    const anyErr = err as Error & { responseBody?: string; statusCode?: number };
+    if (typeof anyErr.responseBody === "string") {
+      try {
+        const parsed = JSON.parse(anyErr.responseBody) as {
+          error?: { message?: string };
+        };
+        if (parsed?.error?.message) return parsed.error.message;
+      } catch {
+        // fall through to err.message
+      }
+    }
+    return err.message;
+  }
+  return String(err);
+}
+
 export function createStructuredAiStreamResponse<T>(params: {
   capability: Capability;
   useVision?: boolean;
@@ -22,9 +41,14 @@ export function createStructuredAiStreamResponse<T>(params: {
     ? getVisionModel()
     : getLanguageModel(params.capability);
 
+  // Explicit output token budget prevents OpenRouter from reserving the model's
+  // entire 128k+ context window against user credits (HTTP 402).
+  const maxOutputTokens = params.capability === "deep" ? 8192 : 4096;
+
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       let emittedFinal = false;
+      let streamError: unknown = null;
       try {
         controller.enqueue(
           sseEvent("meta", {
@@ -39,10 +63,19 @@ export function createStructuredAiStreamResponse<T>(params: {
           output: Output.object({ schema: params.schema }),
           system: params.system,
           messages: params.messages,
+          maxOutputTokens,
+          onError: ({ error }) => {
+            streamError = error;
+            console.error("[AI stream error]", modelId, extractReadableError(error));
+          },
         });
 
         for await (const partial of result.partialOutputStream) {
           controller.enqueue(sseEvent("partial", partial));
+        }
+
+        if (streamError) {
+          throw streamError;
         }
 
         const finalOutput = await result.output;
@@ -62,12 +95,11 @@ export function createStructuredAiStreamResponse<T>(params: {
         if (!emittedFinal) {
           await releaseQuota(params.reservation).catch(() => undefined);
         }
-        const message =
-          err instanceof Error ? err.message : "AI generation failed. Quota has been refunded.";
+        const rootErr = streamError ?? err;
         controller.enqueue(
           sseEvent("error", {
             code: "ai_stream_error",
-            message,
+            message: extractReadableError(rootErr),
           })
         );
       } finally {

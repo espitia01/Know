@@ -32,7 +32,7 @@ const NARRATIVE_BLOCKS = [
     eyebrow: "Read-along reading",
     title: "Stay with the paper.",
     body:
-      "Know parses dense multi-column PDFs into crisp LaTeX Markdown while keeping the original PDF one click away in Split view. Selections, summaries, and follow-ups stay anchored to the lines you're reading — so the work compounds instead of evaporating when you close the tab.",
+      "Read the original PDF with crisp typography, smooth selection, and persistent highlights right beside your study pane. Summaries, derivations, and follow-ups stay anchored to the exact lines you're reading — so your effort compounds instead of evaporating when you close the tab.",
   },
   {
     eyebrow: "Interrogate, don't skim",

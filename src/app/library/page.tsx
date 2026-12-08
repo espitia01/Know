@@ -73,7 +73,7 @@ export default function LibraryPage() {
     const q = query(
       collection(db, "papers"),
       where("uid", "==", firebaseUser.uid),
-      orderBy("createdAt", "desc")
+      orderBy("updatedAt", "desc")
     );
     const unsub = onSnapshot(
       q,
@@ -252,19 +252,19 @@ export default function LibraryPage() {
   return (
     <>
       <main className="bg-mesh flex h-screen flex-1 flex-col overflow-hidden text-foreground">
-        {/* Exact v1 52px Library Header */}
-        <header className="relative z-30 flex h-[52px] shrink-0 items-center gap-3 border-b border-border/50 bg-background px-5">
+        {/* Polished h-14 Library Header */}
+        <header className="relative z-30 flex h-14 shrink-0 items-center gap-3 border-b border-border/60 bg-background px-5">
           <button
             type="button"
             onClick={() => router.push("/dashboard")}
-            className="rounded-md px-1 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground ring-focus"
+            className="-ml-1 inline-flex h-8 w-8 items-center justify-center rounded-md text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground ring-focus"
             aria-label="Back to dashboard"
             title="Back to dashboard"
           >
             &larr;
           </button>
-          <div className="h-4 w-px bg-border" />
-          <Image src="/logo.png" alt="Know" width={20} height={20} className="rounded-md" />
+          <div className="h-4 w-px bg-border/70" />
+          <Image src="/logo.png" alt="Know" width={20} height={20} className="rounded-[5px]" />
           <h1 className="font-display text-[15px] font-semibold tracking-tight text-foreground">
             Library
           </h1>
@@ -274,8 +274,8 @@ export default function LibraryPage() {
           </span>
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground/90"
-            title="Upload or import from Google Drive"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border/60 bg-background px-2.5 text-[12px] font-medium text-foreground/90 transition-colors hover:bg-accent/60"
+            title="Upload a PDF or import from Google Drive"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden />
             Upload
@@ -292,8 +292,8 @@ export default function LibraryPage() {
               openBibtexForPapers(filtered, label);
             }}
             disabled={filtered.length === 0}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground/90 disabled:cursor-not-allowed disabled:opacity-40"
-            title="Export Citations"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+            title="Export BibTeX citations for visible papers"
           >
             <svg
               className="h-3.5 w-3.5"

@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { BookMarked, Calculator, ListChecks, Sparkles, X } from "lucide-react";
+import { Tooltip } from "@/components/ui/Tooltip";
+import { FEATURE_TOOLTIPS } from "@/lib/tooltips";
 
 export type SelectionAction = "explain" | "derive" | "skipped_steps";
 export type HighlightColor = "yellow" | "green" | "blue" | "pink";
@@ -17,10 +19,10 @@ interface SelectionToolbarProps {
 }
 
 const SWATCH_CLASS: Record<HighlightColor, string> = {
-  yellow: "bg-yellow-200/90",
-  green: "bg-emerald-200/90",
-  blue: "bg-sky-200/90",
-  pink: "bg-pink-200/90",
+  yellow: "bg-yellow-200/95",
+  green: "bg-emerald-200/95",
+  blue: "bg-sky-200/95",
+  pink: "bg-pink-200/95",
 };
 
 export function SelectionToolbar({
@@ -48,9 +50,9 @@ export function SelectionToolbar({
   let style: React.CSSProperties;
   if (rect && typeof window !== "undefined") {
     const centerX = rect.left + rect.width / 2;
-    const clampedX = Math.max(190, Math.min(window.innerWidth - 190, centerX));
-    const placeAbove = rect.top > 72;
-    const top = placeAbove ? rect.top - 48 : Math.min(window.innerHeight - 60, rect.bottom + 10);
+    const clampedX = Math.max(200, Math.min(window.innerWidth - 200, centerX));
+    const placeAbove = rect.top > 76;
+    const top = placeAbove ? rect.top - 50 : Math.min(window.innerHeight - 60, rect.bottom + 10);
     style = {
       position: "fixed",
       left: clampedX,
@@ -72,47 +74,56 @@ export function SelectionToolbar({
       aria-label="Selection actions"
       style={style}
       onMouseDown={(e) => e.preventDefault()}
-      className="z-[80] flex items-center gap-0.5 rounded-xl border border-border-strong bg-popover/95 px-1.5 py-1 text-popover-foreground shadow-[var(--shadow-lg)] backdrop-blur-md"
+      className="z-[85] flex items-center gap-0.5 rounded-xl border border-border-strong/90 bg-popover/98 px-1.5 py-1 text-popover-foreground shadow-[var(--shadow-lg)] backdrop-blur-md"
     >
-      <button
-        type="button"
-        onClick={() => onAction("explain")}
-        className="inline-flex items-center gap-1.5 rounded-lg bg-foreground px-2.5 py-1.5 text-[11.5px] font-medium text-background transition-opacity hover:opacity-90"
-      >
-        <Sparkles className="h-3 w-3" aria-hidden />
-        Explain
-      </button>
-      <button
-        type="button"
-        onClick={() => onAction("derive")}
-        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
-      >
-        <Calculator className="h-3 w-3" aria-hidden />
-        Derive
-      </button>
-      <button
-        type="button"
-        onClick={() => onAction("skipped_steps")}
-        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
-      >
-        <ListChecks className="h-3 w-3" aria-hidden />
-        Steps
-      </button>
+      <Tooltip content={FEATURE_TOOLTIPS.Explain} side="bottom">
+        <button
+          type="button"
+          onClick={() => onAction("explain")}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-foreground px-2.5 py-1.5 text-[11.5px] font-medium text-background transition-opacity hover:opacity-90"
+        >
+          <Sparkles className="h-3 w-3" aria-hidden />
+          Explain
+        </button>
+      </Tooltip>
+
+      <Tooltip content={FEATURE_TOOLTIPS.Derive} side="bottom">
+        <button
+          type="button"
+          onClick={() => onAction("derive")}
+          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
+        >
+          <Calculator className="h-3 w-3" aria-hidden />
+          Derive
+        </button>
+      </Tooltip>
+
+      <Tooltip content={FEATURE_TOOLTIPS.Steps} side="bottom">
+        <button
+          type="button"
+          onClick={() => onAction("skipped_steps")}
+          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
+        >
+          <ListChecks className="h-3 w-3" aria-hidden />
+          Steps
+        </button>
+      </Tooltip>
 
       <div className="mx-1 h-4 w-px bg-border/80" />
 
       <div className="relative flex items-center">
-        <button
-          type="button"
-          onClick={() => onHighlight(highlightColor)}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
-          title="Save highlight"
-        >
-          <span
-            className={`inline-block h-2.5 w-2.5 rounded-full ring-1 ring-border/50 ${SWATCH_CLASS[highlightColor]}`}
-          />
-          Highlight
-        </button>
+        <Tooltip content={FEATURE_TOOLTIPS.Highlight} side="bottom">
+          <button
+            type="button"
+            onClick={() => onHighlight(highlightColor)}
+            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
+          >
+            <span
+              className={`inline-block h-2.5 w-2.5 rounded-full ring-1 ring-border/50 ${SWATCH_CLASS[highlightColor]}`}
+            />
+            Highlight
+          </button>
+        </Tooltip>
         <button
           type="button"
           aria-label="Choose highlight color"
@@ -122,7 +133,7 @@ export function SelectionToolbar({
           ▾
         </button>
         {swatchOpen && (
-          <div className="absolute bottom-full left-0 mb-1.5 flex gap-1 rounded-lg border border-border/60 bg-popover p-1 shadow-[var(--shadow-md)]">
+          <div className="absolute bottom-full left-0 mb-1.5 flex gap-1.5 rounded-lg border border-border/70 bg-popover p-1.5 shadow-[var(--shadow-md)]">
             {(["yellow", "green", "blue", "pink"] as const).map((c) => (
               <button
                 key={c}
@@ -132,28 +143,28 @@ export function SelectionToolbar({
                   setHighlightColor(c);
                   setSwatchOpen(false);
                 }}
-                className={`h-5 w-5 rounded-full ring-1 ring-border/50 ${SWATCH_CLASS[c]}`}
+                className={`h-5 w-5 rounded-full ring-1 ring-border/50 transition-transform hover:scale-110 ${SWATCH_CLASS[c]}`}
               />
             ))}
           </div>
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={onSaveNote}
-        title="Save to notes"
-        aria-label="Save to notes"
-        className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
-      >
-        <BookMarked className="h-3 w-3" aria-hidden />
-        Note
-      </button>
+      <Tooltip content={FEATURE_TOOLTIPS.Note} side="bottom">
+        <button
+          type="button"
+          onClick={onSaveNote}
+          aria-label="Save to notes"
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
+        >
+          <BookMarked className="h-3 w-3" aria-hidden />
+          Note
+        </button>
+      </Tooltip>
 
       <button
         type="button"
         onClick={onDismiss}
-        title="Dismiss"
         aria-label="Dismiss selection toolbar"
         className="inline-flex items-center rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >

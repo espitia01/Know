@@ -22,7 +22,7 @@ export function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 h-[52px] border-b border-border/50 bg-background">
+    <header className="sticky top-0 z-40 h-14 border-b border-border/60 bg-background">
       <div className="mx-auto flex h-full max-w-6xl items-center justify-between px-5 sm:px-8">
         <div className="flex items-center gap-6">
           <Link

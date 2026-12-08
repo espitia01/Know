@@ -66,7 +66,7 @@ export default function DashboardPage() {
     const q = query(
       collection(db, "papers"),
       where("uid", "==", firebaseUser.uid),
-      orderBy("createdAt", "desc")
+      orderBy("updatedAt", "desc")
     );
     const unsub = onSnapshot(
       q,

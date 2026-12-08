@@ -33,6 +33,8 @@ import type {
 import { CapabilitySelector } from "@/components/analysis/CapabilitySelector";
 import { PracticePanel } from "@/components/analysis/PracticePanel";
 import { RichContent, renderKatexSafe } from "@/components/analysis/RichContent";
+import { Tooltip } from "@/components/ui/Tooltip";
+import { FEATURE_TOOLTIPS } from "@/lib/tooltips";
 
 export type AnalysisTab =
   | "selection"
@@ -74,6 +76,7 @@ interface AnalysisPaneProps {
   capability: Capability;
   onCapabilityChange: (next: Capability) => void;
   selectionState: SelectionState | null;
+  hasHighlights?: boolean;
   onFollowUpSelection: (question: string) => Promise<void>;
   initialAnalyses: Record<string, { structured?: unknown }>;
   initialNotes: NoteItem[];
@@ -83,6 +86,7 @@ interface AnalysisPaneProps {
   onRefreshUsage: () => Promise<void>;
   panelPosition?: PanelPosition;
   onCyclePosition?: () => void;
+  onOpenCitations?: () => void;
 }
 
 const TABS: Array<{
@@ -117,6 +121,7 @@ export function AnalysisPane({
   capability,
   onCapabilityChange,
   selectionState,
+  hasHighlights = false,
   onFollowUpSelection,
   initialAnalyses,
   initialNotes,
@@ -126,11 +131,17 @@ export function AnalysisPane({
   onRefreshUsage,
   panelPosition = "right",
   onCyclePosition,
+  onOpenCitations,
 }: AnalysisPaneProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [fontScale, setFontScale] = useState(1);
   const [fontFamily, setFontFamily] = useState<"sans" | "serif" | "mono">("sans");
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const showSelectionTab = Boolean(selectionState || hasHighlights);
+  const visibleTabs = TABS.filter((t) => (t.id === "selection" ? showSelectionTab : true));
+  const effectiveTab: AnalysisTab =
+    activeTab === "selection" && !showSelectionTab ? "summary" : activeTab;
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -324,32 +335,33 @@ export function AnalysisPane({
 
   return (
     <aside className="flex h-full flex-col bg-background">
-      {/* v1 sleek h-10 underline tab strip */}
-      <div className="flex h-10 min-w-0 shrink-0 items-center gap-1 border-b border-border/40 bg-muted/[0.06] px-3 dark:bg-muted/[0.08]">
+      {/* v1 sleek h-10 underline tab strip with dynamic Selection tab + tooltips */}
+      <div className="flex h-10 min-w-0 shrink-0 items-center gap-1 border-b border-border/50 bg-muted/[0.06] px-3 dark:bg-muted/[0.08]">
         <div className="analysis-tab-strip-scroll min-h-0 min-w-0 flex-1 touch-pan-x overflow-x-auto overflow-y-hidden overscroll-x-contain">
           <div role="tablist" aria-label="Analysis tabs" className="inline-flex h-10 w-max flex-nowrap items-stretch gap-0.5">
-            {TABS.map((tab) => {
+            {visibleTabs.map((tab) => {
               const locked = tab.feature ? !hasFeature(tier, tab.feature) : false;
-              const active = activeTab === tab.id;
+              const active = effectiveTab === tab.id;
               return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => onTabChange(tab.id)}
-                  className={`relative inline-flex shrink-0 items-center gap-1 px-2.5 text-[12px] font-medium transition-colors ${
-                    active
-                      ? "text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  } ${locked ? "opacity-60" : ""}`}
-                >
-                  <span>{tab.label}</span>
-                  {tab.id === "selection" && selectionState?.streaming && (
-                    <span className="ml-0.5 h-1.5 w-1.5 animate-pulse rounded-full bg-foreground" />
-                  )}
-                  {locked && <Lock className="h-2.5 w-2.5 opacity-60" aria-hidden />}
-                </button>
+                <Tooltip key={tab.id} content={FEATURE_TOOLTIPS[tab.label]} side="bottom">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => onTabChange(tab.id)}
+                    className={`relative inline-flex h-10 shrink-0 items-center gap-1 px-2.5 text-[12px] font-medium transition-colors ${
+                      active
+                        ? "text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-foreground"
+                        : "text-muted-foreground hover:text-foreground"
+                    } ${locked ? "opacity-60" : ""}`}
+                  >
+                    <span>{tab.label}</span>
+                    {tab.id === "selection" && selectionState?.streaming && (
+                      <span className="ml-0.5 h-1.5 w-1.5 animate-pulse rounded-full bg-foreground" />
+                    )}
+                    {locked && <Lock className="h-2.5 w-2.5 opacity-60" aria-hidden />}
+                  </button>
+                </Tooltip>
               );
             })}
           </div>
@@ -357,19 +369,20 @@ export function AnalysisPane({
 
         {/* v1 AnalysisPanelMenu overflow button */}
         <div ref={menuRef} className="relative shrink-0">
-          <button
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            aria-label="Analysis panel options"
-            aria-expanded={menuOpen}
-            title="Panel options, typography, and dock position"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground ring-focus"
-          >
-            <MoreHorizontal className="h-4 w-4" aria-hidden />
-          </button>
+          <Tooltip content={FEATURE_TOOLTIPS["Panel options"]} side="bottom">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-label="Analysis panel options"
+              aria-expanded={menuOpen}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground ring-focus"
+            >
+              <MoreHorizontal className="h-4 w-4" aria-hidden />
+            </button>
+          </Tooltip>
 
           {menuOpen && (
-            <div className="absolute right-0 top-full z-50 mt-1.5 w-60 space-y-3 rounded-xl border border-border/60 bg-popover p-3 text-popover-foreground shadow-[var(--shadow-lg)]">
+            <div className="absolute right-0 top-full z-50 mt-1.5 w-60 space-y-3 rounded-xl border border-border/70 bg-popover p-3 text-popover-foreground shadow-[var(--shadow-lg)]">
               <div>
                 <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/75">
                   Reasoning depth
@@ -454,6 +467,23 @@ export function AnalysisPane({
                   </div>
                 </>
               )}
+
+              {onOpenCitations && (
+                <>
+                  <div className="h-px bg-border/50" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenCitations();
+                    }}
+                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent/50"
+                  >
+                    <span>Export BibTeX citation</span>
+                    <span className="font-mono text-[10px] text-muted-foreground">.bib</span>
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -475,7 +505,7 @@ export function AnalysisPane({
         )}
 
         {/* SELECTION TAB */}
-        {activeTab === "selection" && (
+        {effectiveTab === "selection" && (
           <div className="space-y-4">
             {!selectionState ? (
               <div className="rounded-xl border border-dashed border-border p-6 text-center">
@@ -548,7 +578,7 @@ export function AnalysisPane({
         )}
 
         {/* SUMMARY TAB */}
-        {activeTab === "summary" && (
+        {effectiveTab === "summary" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="flex items-center gap-1.5 text-sm font-semibold">
@@ -623,15 +653,20 @@ export function AnalysisPane({
                 )}
               </div>
             ) : (
-              <p className="text-xs text-muted-foreground">
-                Generate a full-paper summary grounded in equations, figures, and sections.
-              </p>
+              <div className="rounded-xl border border-dashed border-border/80 bg-muted/20 px-5 py-8 text-center">
+                <BookOpen className="mx-auto mb-2.5 h-5 w-5 text-muted-foreground/75" aria-hidden />
+                <p className="text-[13px] font-medium text-foreground">No summary generated yet</p>
+                <p className="mx-auto mt-1 max-w-xs text-[12px] leading-relaxed text-muted-foreground">
+                  Generate a structured overview covering motivation, methodology, key results, and
+                  takeaways grounded directly in the paper.
+                </p>
+              </div>
             )}
           </div>
         )}
 
         {/* PRE-READING TAB */}
-        {activeTab === "pre_reading" && (
+        {effectiveTab === "pre_reading" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="flex items-center gap-1.5 text-sm font-semibold">
@@ -708,7 +743,7 @@ export function AnalysisPane({
         )}
 
         {/* ASSUMPTIONS TAB */}
-        {activeTab === "assumptions" && (
+        {effectiveTab === "assumptions" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="flex items-center gap-1.5 text-sm font-semibold">
@@ -772,7 +807,7 @@ export function AnalysisPane({
         )}
 
         {/* PRACTICE (DERIVATION EXERCISES) TAB */}
-        {activeTab === "practice" && (
+        {effectiveTab === "practice" && (
           <PracticePanel
             paperId={paperId}
             ast={ast}
@@ -789,7 +824,7 @@ export function AnalysisPane({
         )}
 
         {/* Q&A TAB */}
-        {activeTab === "qa" && (
+        {effectiveTab === "qa" && (
           <div className="flex h-full flex-col gap-3">
             {qaError && (
               <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
@@ -844,7 +879,7 @@ export function AnalysisPane({
         )}
 
         {/* FIGURES TAB */}
-        {activeTab === "figures" && (
+        {effectiveTab === "figures" && (
           <div className="space-y-4">
             {!hasFeature(tier, "figures") ? (
               <div className="border border-border bg-muted/40 p-4 text-xs text-muted-foreground">
@@ -933,7 +968,7 @@ export function AnalysisPane({
         )}
 
         {/* NOTES TAB */}
-        {activeTab === "notes" && (
+        {effectiveTab === "notes" && (
           <div className="space-y-4">
             {!hasFeature(tier, "notes") ? (
               <div className="border border-border bg-muted/40 p-4 text-xs text-muted-foreground">

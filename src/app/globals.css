@@ -480,6 +480,142 @@ body::before {
   background-color: color-mix(in oklch, var(--muted) 45%, transparent);
 }
 
+/* ────────────────────────────────────────────────────────────────────────
+   PDF.js 5.4 Text Layer & Persistent Highlights (Safari/Preview crisp)
+   ──────────────────────────────────────────────────────────────────── */
+.know-pdf-page {
+  position: relative;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.know-pdf-page canvas {
+  display: block;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+
+.know-pdf-page .textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  text-align: initial;
+  -webkit-text-size-adjust: none;
+  -moz-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: rgb(var(--pdf-selection));
+  z-index: 2;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.know-pdf-page .textLayer :is(span, br) {
+  color: transparent !important;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.know-pdf-page .textLayer > :not(.markedContent),
+.know-pdf-page .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+}
+
+.know-pdf-page .textLayer span.markedContent {
+  top: 0;
+  height: 0;
+}
+
+.know-pdf-page .textLayer span[role="img"] {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+.know-pdf-page .textLayer ::selection {
+  background: rgb(var(--pdf-selection) / var(--pdf-selection-alpha));
+  color: transparent;
+  text-shadow: none;
+}
+
+.know-pdf-page .textLayer ::-moz-selection {
+  background: rgb(var(--pdf-selection) / var(--pdf-selection-alpha));
+  color: transparent;
+  text-shadow: none;
+}
+
+.know-pdf-page .textLayer br::selection,
+.know-pdf-page .textLayer br::-moz-selection {
+  background: transparent;
+}
+
+.know-pdf-page .textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.know-pdf-page .textLayer.selecting .endOfContent {
+  top: 0;
+}
+
+/* Persistent saved highlight overlays */
+.know-highlight-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.know-highlight-rect {
+  position: absolute;
+  border-radius: 4px;
+  pointer-events: none;
+  transition: opacity 150ms ease, filter 150ms ease;
+}
+
+.know-highlight-rect[data-color="yellow"] {
+  background: rgb(254 240 138 / 0.56);
+}
+.know-highlight-rect[data-color="green"] {
+  background: rgb(167 243 208 / 0.52);
+}
+.know-highlight-rect[data-color="blue"] {
+  background: rgb(186 230 253 / 0.54);
+}
+.know-highlight-rect[data-color="pink"] {
+  background: rgb(251 207 232 / 0.54);
+}
+
+/* Analyzed passage highlights (subtle tint + clean bottom accent) */
+.know-highlight-rect[data-action="explain"] {
+  background: rgb(56 132 244 / 0.16);
+  border-bottom: 1.5px solid rgb(56 132 244 / 0.55);
+}
+.know-highlight-rect[data-action="derive"] {
+  background: rgb(168 85 247 / 0.16);
+  border-bottom: 1.5px solid rgb(168 85 247 / 0.55);
+}
+.know-highlight-rect[data-action="skipped_steps"] {
+  background: rgb(234 158 25 / 0.18);
+  border-bottom: 1.5px solid rgb(234 158 25 / 0.6);
+}
+.know-highlight-rect[data-action="note"] {
+  background: rgb(251 146 60 / 0.2);
+  border-bottom: 1.5px solid rgb(251 146 60 / 0.6);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
