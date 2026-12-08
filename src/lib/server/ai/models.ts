@@ -31,6 +31,7 @@ export function getOpenRouterProvider(): OpenAICompatibleProvider {
         "X-Title": "Know Academic Paper Reader",
       },
       includeUsage: true,
+      supportsStructuredOutputs: true,
     });
     cachedKey = apiKey;
   }

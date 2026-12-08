@@ -337,7 +337,7 @@ export function AnalysisPane({
     <aside className="flex h-full flex-col bg-background">
       {/* v1 sleek h-10 underline tab strip with dynamic Selection tab + tooltips */}
       <div className="flex h-10 min-w-0 shrink-0 items-center gap-1 border-b border-border/50 bg-muted/[0.06] px-3 dark:bg-muted/[0.08]">
-        <div className="analysis-tab-strip-scroll min-h-0 min-w-0 flex-1 touch-pan-x overflow-x-auto overflow-y-hidden overscroll-x-contain">
+        <div className="scrollbar-hide min-h-0 min-w-0 flex-1 touch-pan-x overflow-x-auto overflow-y-hidden overscroll-x-contain">
           <div role="tablist" aria-label="Analysis tabs" className="inline-flex h-10 w-max flex-nowrap items-stretch gap-0.5">
             {visibleTabs.map((tab) => {
               const locked = tab.feature ? !hasFeature(tier, tab.feature) : false;
