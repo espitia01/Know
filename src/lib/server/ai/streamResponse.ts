@@ -41,9 +41,16 @@ export function createStructuredAiStreamResponse<T>(params: {
     ? getVisionModel()
     : getLanguageModel(params.capability);
 
-  // Explicit output token budget prevents OpenRouter from reserving the model's
-  // entire 128k+ context window against user credits (HTTP 402).
-  const maxOutputTokens = params.capability === "deep" ? 8192 : 4096;
+  // Explicit output & reasoning budgets prevent OpenRouter from pre-reserving
+  // 128k tokens (HTTP 402) or burning the entire output window on thinking tokens.
+  const maxOutputTokens =
+    params.capability === "deep" ? 10240 : params.capability === "balanced" ? 6144 : 4096;
+  const openrouterReasoning =
+    params.capability === "deep"
+      ? { max_tokens: 3072 }
+      : params.capability === "balanced"
+        ? { max_tokens: 1024 }
+        : { enabled: false };
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -64,6 +71,11 @@ export function createStructuredAiStreamResponse<T>(params: {
           system: params.system,
           messages: params.messages,
           maxOutputTokens,
+          providerOptions: {
+            openrouter: {
+              reasoning: openrouterReasoning,
+            },
+          },
           onError: ({ error }) => {
             streamError = error;
             console.error("[AI stream error]", modelId, extractReadableError(error));

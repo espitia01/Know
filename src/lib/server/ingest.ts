@@ -68,6 +68,11 @@ export async function runPaperIngestion(params: {
           model,
           output: Output.object({ schema: paperEnrichmentSchema }),
           maxOutputTokens: 2048,
+          providerOptions: {
+            openrouter: {
+              reasoning: { enabled: false },
+            },
+          },
           prompt: [
             "Extract clean bibliographic front matter (title, authors, venue, year, doi, abstract) and up to 20 key mathematical notation symbols & their definitions from this academic paper excerpt.",
             "Return concise, accurate fields only. Do not invent missing metadata.",
