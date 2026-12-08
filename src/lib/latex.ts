@@ -31,6 +31,20 @@ export function normalizeMathDelimiters(input: string): string {
     .map((seg, i) => {
       if (i % 2 === 1) return seg; // code block or inline code
       const converted = seg
+        // Recover accidental LLM-leaked `{ type: "math", display: false, tex: "..." }` inside strings
+        .replace(
+          /\{\s*"?type"?\s*:\s*"math"\s*,\s*"?display"?\s*:\s*(true|false)\s*,\s*"?tex"?\s*:\s*"((?:[^"\\]|\\.)*)"\s*\}/g,
+          (_m, displayFlag: string, rawTex: string) => {
+            const tex = rawTex.replace(/\\\\/g, "\\").replace(/\\"/g, '"').trim();
+            return displayFlag === "true" ? `\n$$\n${tex}\n$$\n` : `$${tex}$`;
+          }
+        )
+        // Convert harmless OCR HTML sub/sup/italic/bold tags (e.g. MoS<sub>2</sub>, m s<sup>-1</sup>)
+        // strictly when inner content has no nested tags, preserving XSS safety.
+        .replace(/<sub>([^<>]{1,24})<\/sub>/gi, (_m, inner: string) => `$_{${inner.trim()}}$`)
+        .replace(/<sup>([^<>]{1,24})<\/sup>/gi, (_m, inner: string) => `$^{${inner.trim()}}$`)
+        .replace(/<(?:i|em)>([^<>]{1,160})<\/(?:i|em)>/gi, (_m, inner: string) => `*${inner}*`)
+        .replace(/<(?:b|strong)>([^<>]{1,160})<\/(?:b|strong)>/gi, (_m, inner: string) => `**${inner}**`)
         // Convert \[ ... \] display math to $$ ... $$
         .replace(/\\\[([\s\S]*?)\\\]/g, (_m, inner: string) => `\n$$\n${inner.trim()}\n$$\n`)
         // Convert \( ... \) inline math to $ ... $

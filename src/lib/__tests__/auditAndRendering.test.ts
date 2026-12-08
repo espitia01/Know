@@ -166,6 +166,18 @@ describe("3. Text & LaTeX Rendering + References Extraction", () => {
     expect(normalized).toContain("```tex\n\\[code_block\\]\n```");
   });
 
+  it("recovers leaked math JSON literals and converts safe OCR sub/sup tags", () => {
+    const raw =
+      'Measured { type: "math", display: false, tex: "v_s = 3500 \\\\pm 130" } in MoS<sub>2</sub> (m s<sup>-1</sup>) and <i>Nature</i>.';
+    const out = normalizeMathDelimiters(raw);
+    expect(out).toContain("$v_s = 3500 \\pm 130$");
+    expect(out).toContain("MoS$_{2}$");
+    expect(out).toContain("m s$^{-1}$");
+    expect(out).toContain("*Nature*");
+    expect(out).not.toContain("{ type:");
+    expect(out).not.toContain("<sub>");
+  });
+
   it("parses bracketed, numbered, and blank-line separated bibliography entries", () => {
     const numbered = [
       "## References",

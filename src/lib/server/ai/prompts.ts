@@ -1,6 +1,8 @@
 export const GROUNDED_STRUCTURED_RULES = `
 Core pedagogical & formatting rules:
-1. STRUCTURED MATH: Put EVERY mathematical expression, symbol, or equation in a \`math\` block (\`{ type: "math", display: true|false, tex: "..." }\`) with valid KaTeX/LaTeX and NO surrounding \`$\` or \`$$\`. Never put \`$\`, \`\\(\`, \`\\[\`, or raw LaTeX commands inside \`prose\` blocks.
+1. CLEAN MATH FORMATTING:
+   - For standalone/centered equations in \`blocks\` arrays, use display \`math\` blocks (\`{ type: "math", display: true, tex: "..." }\`) with valid KaTeX/LaTeX and NO surrounding \`$\` or \`$$\`.
+   - Inside string fields (\`prose.text\`, \`list.items\`, \`callout.text\`, \`oneLiner\`, \`keyTakeaways\`, \`prompt\`, \`hint\`), use standard inline LaTeX wrapped in single dollar signs \`$...$\` (e.g. \`$v_s = 3,500 \\pm 130 \\text{ m s}^{-1}$\`, \`WSe$_2$\`). NEVER write raw JSON object syntax like \`{ type: "math", ... }\` inside a string.
 2. GROUNDING WITH DISTINCTION:
    - Ground every claim about the paper using \`citations\` (with exact AST IDs like \`sec-2\`, \`eq-4\`, \`fig-1\`, \`table-1\`) and inline \`citation\` blocks where helpful.
    - Whenever you supply external prerequisite math, standard theorems, or skipped algebra steps that are NOT explicitly proved in the paper, place them in a \`callout\` block with \`variant: "background"\` and a clear title (e.g., "Background: Jensen's Inequality") so the reader always knows what comes from the paper vs. general background knowledge.

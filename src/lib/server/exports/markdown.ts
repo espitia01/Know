@@ -1,3 +1,4 @@
+import { normalizeMathDelimiters } from "@/lib/latex";
 import { blocksToPlainText, type ExportBundleInput } from "@/lib/server/exports/types";
 
 export function buildMarkdownExport(input: ExportBundleInput): string {
@@ -78,7 +79,7 @@ export function buildMarkdownExport(input: ExportBundleInput): string {
     parts.push(`## BibTeX\n\n\`\`\`bibtex\n${ast.bibtex}\n\`\`\``);
   }
 
-  return parts.join("\n\n") + "\n";
+  return normalizeMathDelimiters(parts.join("\n\n")) + "\n";
 }
 
 function escapeHtml(s: string): string {
