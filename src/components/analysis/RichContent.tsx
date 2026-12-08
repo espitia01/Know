@@ -1,19 +1,116 @@
 "use client";
 
 import katex from "katex";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
 import { AlertTriangle, BookOpen, Compass } from "lucide-react";
 import type { CitationRef, ContentBlock } from "@/lib/server/ai/schemas";
+import { normalizeMathDelimiters } from "@/lib/latex";
+
+const KATEX_OPTIONS = {
+  throwOnError: false,
+  strict: false,
+  trust: false,
+} as const;
 
 export function renderKatexSafe(tex: string, displayMode: boolean): string {
   try {
     return katex.renderToString(tex, {
       displayMode,
-      throwOnError: false,
-      strict: false,
+      ...KATEX_OPTIONS,
     });
   } catch {
     return tex;
   }
+}
+
+function isSafeHref(href: string | undefined): boolean {
+  if (!href) return false;
+  const trimmed = href.trim().toLowerCase();
+  return (
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("mailto:")
+  );
+}
+
+interface FormattedTextProps {
+  text: string;
+  inline?: boolean;
+  className?: string;
+}
+
+/**
+ * Renders Markdown (bold, italic, inline code, links, lists) and inline/display
+ * LaTeX math via KaTeX with zero raw HTML injection (XSS-safe).
+ */
+export function FormattedText({ text, inline = false, className }: FormattedTextProps) {
+  const normalized = normalizeMathDelimiters(text || "");
+  if (!normalized) return null;
+
+  const content = (
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm, remarkMath]}
+      rehypePlugins={[[rehypeKatex, KATEX_OPTIONS]]}
+      components={{
+        p: ({ children }) =>
+          inline ? (
+            <span>{children}</span>
+          ) : (
+            <p className="leading-relaxed [&:not(:last-child)]:mb-2">{children}</p>
+          ),
+        strong: ({ children }) => (
+          <strong className="font-semibold text-foreground">{children}</strong>
+        ),
+        em: ({ children }) => <em className="italic">{children}</em>,
+        code: ({ children, className: codeClass }) => {
+          const isBlock = Boolean(codeClass && codeClass.includes("language-"));
+          if (isBlock) {
+            return (
+              <code className="block overflow-x-auto rounded-lg border border-border/60 bg-muted/60 p-3 font-mono text-xs">
+                {children}
+              </code>
+            );
+          }
+          return (
+            <code className="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[0.88em] text-foreground">
+              {children}
+            </code>
+          );
+        },
+        ul: ({ children }) => <ul className="my-1.5 list-disc space-y-1 pl-5">{children}</ul>,
+        ol: ({ children }) => <ol className="my-1.5 list-decimal space-y-1 pl-5">{children}</ol>,
+        blockquote: ({ children }) => (
+          <blockquote className="my-2 border-l-2 border-border-strong pl-3 font-serif italic text-muted-foreground">
+            {children}
+          </blockquote>
+        ),
+        a: ({ href, children }) =>
+          isSafeHref(href) ? (
+            <a
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline decoration-border-strong underline-offset-2 transition-colors hover:text-foreground"
+            >
+              {children}
+            </a>
+          ) : (
+            <span>{children}</span>
+          ),
+      }}
+    >
+      {normalized}
+    </ReactMarkdown>
+  );
+
+  if (inline) {
+    return <span className={className}>{content}</span>;
+  }
+
+  return <div className={className}>{content}</div>;
 }
 
 interface RichContentProps {
@@ -46,16 +143,18 @@ export function RichContent({
         if (block.type === "heading" && block.text) {
           return (
             <h4 key={idx} className="pt-1.5 text-sm font-semibold tracking-tight text-foreground">
-              {block.text}
+              <FormattedText text={block.text} inline />
             </h4>
           );
         }
 
         if (block.type === "prose" && block.text) {
           return (
-            <p key={idx} className="whitespace-pre-wrap text-foreground/95">
-              {block.text}
-            </p>
+            <FormattedText
+              key={idx}
+              text={block.text}
+              className="text-foreground/95 [&_.katex-display]:my-2 [&_.katex-display]:overflow-x-auto"
+            />
           );
         }
 
@@ -92,7 +191,9 @@ export function RichContent({
               }
             >
               {block.items.map((item, i) => (
-                <li key={i}>{item}</li>
+                <li key={i}>
+                  <FormattedText text={item} inline />
+                </li>
               ))}
             </Tag>
           );
@@ -115,7 +216,7 @@ export function RichContent({
               key={idx}
               className="rounded-lg border border-border/60 bg-muted/35 px-3.5 py-2.5 font-serif text-sm italic text-muted-foreground"
             >
-              {block.text}
+              <FormattedText text={block.text} />
             </blockquote>
           );
         }
@@ -145,14 +246,14 @@ export function RichContent({
             <div key={idx} className={`rounded-lg border p-3.5 text-xs ${styles}`}>
               <div className="mb-1.5 flex items-center gap-1.5 font-semibold">
                 <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span>{block.title || badge}</span>
+                <FormattedText text={block.title || badge} inline />
                 {variant === "background" && (
                   <span className="ml-auto rounded-full border border-background-note-border bg-surface/80 px-2 py-0.5 font-mono text-[11px] font-medium text-background-note-accent">
                     Background
                   </span>
                 )}
               </div>
-              <p className="whitespace-pre-wrap leading-relaxed text-foreground/90">{block.text}</p>
+              <FormattedText text={block.text} className="leading-relaxed text-foreground/90" />
             </div>
           );
         }

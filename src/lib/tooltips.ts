@@ -12,6 +12,7 @@ export const FEATURE_TOOLTIPS: Record<string, string> = {
   Figures: "Inspect extracted figures with visual AI explanations and follow-up questions",
   Practice: "Generate interactive step-by-step derivation exercises with revealable hints and solutions",
   Notes: "Anchored notes tied to passages you highlighted while reading",
+  References: "References cited in this paper — filter or open directly in Google Scholar / DOI",
 
   // Selection toolbar actions
   Explain: "Explain this passage clearly in the context of the paper",

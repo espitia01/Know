@@ -7,7 +7,7 @@ import {
   type PlanTier,
   normalizePlanTier,
 } from "@/lib/billing/tiers";
-import { ApiHttpError } from "@/lib/server/http";
+import { ApiHttpError, isSameOriginRedirectUrl } from "@/lib/server/http";
 
 let cachedStripe: Stripe | null = null;
 let cachedKey: string | null = null;
@@ -70,15 +70,7 @@ export function resolvePlanFromPriceId(priceId: string | null | undefined): Pric
 }
 
 export function isAllowedRedirectUrl(rawUrl: string): boolean {
-  try {
-    const target = new URL(rawUrl);
-    if (target.protocol !== "http:" && target.protocol !== "https:") return false;
-    const appUrl = new URL(getServerEnv().NEXT_PUBLIC_APP_URL);
-    const allowedHosts = new Set([appUrl.host, "localhost:3000", "127.0.0.1:3000"]);
-    return allowedHosts.has(target.host);
-  } catch {
-    return false;
-  }
+  return isSameOriginRedirectUrl(rawUrl, getServerEnv().NEXT_PUBLIC_APP_URL);
 }
 
 export async function createCheckoutSession(params: {

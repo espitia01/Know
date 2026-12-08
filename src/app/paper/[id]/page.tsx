@@ -32,7 +32,7 @@ import { getFirebaseClient } from "@/lib/firebase/client";
 import { apiFetch, apiStream, ClientApiError } from "@/lib/client/api";
 import { hasFeature, type Capability } from "@/lib/billing/tiers";
 import type { PaperAST, PaperDoc } from "@/lib/paper/schema";
-import type { CitationRef, StudyAnswer } from "@/lib/server/ai/schemas";
+import type { CitationRef, ContentBlock, FigureAnalysis, StudyAnswer } from "@/lib/server/ai/schemas";
 import {
   PdfViewer,
   type PdfTextSelectionPayload,
@@ -49,18 +49,76 @@ import {
   type AnalysisTab,
   type NoteItem,
   type PanelPosition,
+  type QaTurn,
+  type SelectionHistoryItem,
   type SelectionState,
 } from "@/components/analysis/AnalysisPane";
 import { FEATURE_TOOLTIPS } from "@/lib/tooltips";
+import { selectionLooksLikeMath } from "@/lib/selectionMath";
+
+interface PersistedThreadMessage {
+  id: string;
+  role: "user" | "assistant";
+  text?: string;
+  title?: string | null;
+  blocks?: ContentBlock[];
+  citations?: CitationRef[];
+  createdAt?: number;
+}
+
+interface PersistedThread {
+  id: string;
+  kind?: "selection" | "qa" | "figure";
+  title?: string;
+  anchor?: {
+    quote?: string;
+    page?: number;
+    action?: "explain" | "derive" | "skipped_steps" | "follow_up";
+    figureId?: string;
+  } | null;
+  messages?: PersistedThreadMessage[];
+}
+
+interface PersistedFigureCache {
+  id: string;
+  visionSummary?: string;
+  variables?: string[];
+  takeaway?: string;
+}
 
 interface PaperWorkspaceResponse {
   paper: PaperDoc;
   pdfUrl: string | null;
   ast: PaperAST | null;
   figureUrls: Record<string, string>;
+  figureAnalyses?: Record<string, PersistedFigureCache>;
   analyses: Record<string, { structured?: unknown }>;
+  threads?: PersistedThread[];
   notes: NoteItem[];
   highlights?: PersistedHighlight[];
+}
+
+function pairThreadTurns(messages: PersistedThreadMessage[]): QaTurn[] {
+  const turns: QaTurn[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    const msg = messages[i];
+    if (msg.role === "user") {
+      const next = messages[i + 1];
+      if (next && next.role === "assistant") {
+        turns.push({
+          q: msg.text || "",
+          answer: {
+            title: next.title || undefined,
+            blocks: next.blocks ?? [],
+            citations: next.citations ?? [],
+          },
+          streaming: false,
+        });
+        i++;
+      }
+    }
+  }
+  return turns;
 }
 
 const PANEL_POS_KEY = "know-panel-pos:v1";
@@ -104,12 +162,18 @@ export default function PaperWorkspacePage({
   const [bibtexOpen, setBibtexOpen] = useState(false);
   const paperMenuRef = useRef<HTMLDivElement>(null);
 
-  // Analysis & selection state
+  // Analysis & selection state (hydrated from Firestore on load)
   const [activeTab, setActiveTab] = useState<AnalysisTab>("summary");
   const [capability, setCapability] = useState<Capability>("fast");
   const [selectedFigureId, setSelectedFigureId] = useState<string | null>(null);
   const [pendingSelection, setPendingSelection] = useState<PdfTextSelectionPayload | null>(null);
   const [selectionState, setSelectionState] = useState<SelectionState | null>(null);
+  const [selectionHistory, setSelectionHistory] = useState<SelectionHistoryItem[]>([]);
+  const [initialQaTurns, setInitialQaTurns] = useState<QaTurn[]>([]);
+  const [initialQaThreadId, setInitialQaThreadId] = useState<string | undefined>();
+  const [initialFigureAnalyses, setInitialFigureAnalyses] = useState<
+    Record<string, Partial<FigureAnalysis>>
+  >({});
 
   // Hydrate persisted panel position
   useEffect(() => {
@@ -186,6 +250,65 @@ export default function PaperWorkspacePage({
       const data = await apiFetch<PaperWorkspaceResponse>(`/api/v1/papers/${paperId}`);
       setWorkspace(data);
       setHighlights(data.highlights ?? []);
+
+      // Hydrate persisted selection threads, Q&A thread, and cached figure analyses
+      const threads = data.threads ?? [];
+      const hydratedSelections: SelectionHistoryItem[] = [];
+      for (const t of threads) {
+        if (t.kind !== "selection") continue;
+        const turns = pairThreadTurns(t.messages ?? []);
+        if (turns.length === 0) continue;
+        const first = turns[0];
+        const finalAnswer: StudyAnswer = {
+          title: first.answer.title || t.title || "Passage analysis",
+          blocks: (first.answer.blocks ?? []) as ContentBlock[],
+          citations: (first.answer.citations ?? []) as CitationRef[],
+          followUpSuggestions: [],
+        };
+        hydratedSelections.push({
+          threadId: t.id,
+          selectedText: t.anchor?.quote || t.title || "",
+          action: t.anchor?.action || "explain",
+          page: t.anchor?.page,
+          final: finalAnswer,
+          followUps: turns.slice(1),
+        });
+      }
+      setSelectionHistory(hydratedSelections);
+
+      const latestQa = threads.find((t) => t.kind === "qa" && (t.messages?.length ?? 0) > 0);
+      if (latestQa) {
+        setInitialQaThreadId(latestQa.id);
+        setInitialQaTurns(pairThreadTurns(latestQa.messages ?? []));
+      }
+
+      const figMap: Record<string, Partial<FigureAnalysis>> = {};
+      if (data.figureAnalyses) {
+        for (const [figId, cached] of Object.entries(data.figureAnalyses)) {
+          figMap[figId] = {
+            visionSummary: cached.visionSummary,
+            variables: cached.variables,
+            takeaway: cached.takeaway,
+          };
+        }
+      }
+      for (const t of threads) {
+        if (t.kind !== "figure" || !t.anchor?.figureId) continue;
+        const fid = t.anchor.figureId;
+        if (figMap[fid]?.blocks && figMap[fid].blocks!.length > 0) continue;
+        const turns = pairThreadTurns(t.messages ?? []);
+        const last = turns[turns.length - 1];
+        if (last) {
+          figMap[fid] = {
+            ...figMap[fid],
+            title: last.answer.title,
+            blocks: last.answer.blocks,
+            citations: last.answer.citations,
+          };
+        }
+      }
+      setInitialFigureAnalyses(figMap);
+
       setLiveStatus({
         status: data.paper.status,
         statusMessage: data.paper.statusMessage,
@@ -256,7 +379,7 @@ export default function PaperWorkspacePage({
   };
 
   const handleExportDownload = async (
-    format: "pptx" | "tex" | "md" | "html" | "bib",
+    format: "pptx" | "latex" | "markdown" | "html" | "bibtex",
     ext: string
   ) => {
     setExportingFormat(format);
@@ -264,8 +387,13 @@ export default function PaperWorkspacePage({
     try {
       const { auth } = getFirebaseClient();
       const token = await auth.currentUser?.getIdToken();
-      const res = await fetch(`/api/v1/papers/${paperId}/export?format=${format}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      const res = await fetch(`/api/v1/papers/${paperId}/export`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ format }),
       });
       if (!res.ok) {
         const json = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
@@ -399,6 +527,8 @@ export default function PaperWorkspacePage({
     setPendingSelection(null);
     window.getSelection()?.removeAllRanges();
 
+    const isFollowUp = action === "follow_up" && Boolean(opts.question);
+
     // Persist subtle passage underline on PDF for Explain/Derive/Steps
     if (action !== "follow_up" && opts.regions && opts.regions.length > 0) {
       void persistHighlight({
@@ -410,12 +540,32 @@ export default function PaperWorkspacePage({
       });
     }
 
-    setSelectionState({
-      threadId: opts.threadId,
-      selectedText,
-      action,
-      streaming: true,
-    });
+    let resolvedThreadId = opts.threadId;
+
+    if (isFollowUp) {
+      setSelectionState((prev) =>
+        prev
+          ? {
+              ...prev,
+              streaming: true,
+              error: undefined,
+              followUps: [
+                ...(prev.followUps ?? []),
+                { q: opts.question!, answer: {}, streaming: true },
+              ],
+            }
+          : prev
+      );
+    } else {
+      setSelectionState({
+        threadId: opts.threadId,
+        selectedText,
+        action,
+        page: opts.page ?? currentPdfPage,
+        streaming: true,
+        followUps: [],
+      });
+    }
 
     try {
       await apiStream<Partial<StudyAnswer>, StudyAnswer>(
@@ -424,24 +574,76 @@ export default function PaperWorkspacePage({
           action,
           selectedText,
           question: opts.question,
+          page: opts.page ?? currentPdfPage,
           threadId: opts.threadId,
           capability,
         },
         {
           onMeta: (m) => {
             if (typeof m.threadId === "string") {
+              resolvedThreadId = m.threadId;
               setSelectionState((prev) =>
                 prev ? { ...prev, threadId: m.threadId as string } : prev
               );
             }
           },
           onPartial: (p) => {
-            setSelectionState((prev) => (prev ? { ...prev, partial: p, streaming: true } : prev));
+            if (isFollowUp) {
+              setSelectionState((prev) => {
+                if (!prev) return prev;
+                const list = [...(prev.followUps ?? [])];
+                if (list.length > 0) {
+                  list[list.length - 1] = { ...list[list.length - 1], answer: p, streaming: true };
+                }
+                return { ...prev, followUps: list, streaming: true };
+              });
+            } else {
+              setSelectionState((prev) => (prev ? { ...prev, partial: p, streaming: true } : prev));
+            }
           },
           onFinal: (f) => {
-            setSelectionState((prev) =>
-              prev ? { ...prev, final: f.output, streaming: false } : prev
-            );
+            if (isFollowUp) {
+              let updatedFollowUps: QaTurn[] = [];
+              setSelectionState((prev) => {
+                if (!prev) return prev;
+                const list = [...(prev.followUps ?? [])];
+                if (list.length > 0) {
+                  list[list.length - 1] = {
+                    ...list[list.length - 1],
+                    answer: f.output,
+                    streaming: false,
+                  };
+                }
+                updatedFollowUps = list;
+                return { ...prev, followUps: list, streaming: false };
+              });
+              if (resolvedThreadId) {
+                const tid = resolvedThreadId;
+                setSelectionHistory((prev) =>
+                  prev.map((item) =>
+                    item.threadId === tid ? { ...item, followUps: updatedFollowUps } : item
+                  )
+                );
+              }
+            } else {
+              setSelectionState((prev) =>
+                prev ? { ...prev, final: f.output, streaming: false } : prev
+              );
+              const tid = resolvedThreadId || `local_${Date.now()}`;
+              const newItem: SelectionHistoryItem = {
+                threadId: tid,
+                selectedText,
+                action,
+                page: opts.page ?? currentPdfPage,
+                final: f.output,
+                followUps: [],
+                updatedAt: Date.now(),
+              };
+              setSelectionHistory((prev) => [
+                newItem,
+                ...prev.filter((item) => item.threadId !== tid),
+              ]);
+            }
           },
           onError: (err) => {
             setSelectionState((prev) =>
@@ -546,7 +748,7 @@ export default function PaperWorkspacePage({
   const tier = me?.user.tier ?? "free";
 
   const exportOptions: Array<{
-    format: "pptx" | "tex" | "md" | "html" | "bib";
+    format: "pptx" | "latex" | "markdown" | "html" | "bibtex";
     label: string;
     ext: string;
     icon: typeof Presentation;
@@ -560,15 +762,21 @@ export default function PaperWorkspacePage({
       locked: !hasFeature(tier, "export_pptx"),
     },
     {
-      format: "tex",
+      format: "latex",
       label: "LaTeX Guide",
       ext: ".tex",
       icon: FileCode2,
       locked: !hasFeature(tier, "export_latex"),
     },
-    { format: "md", label: "Study Markdown", ext: ".md", icon: FileText, locked: false },
+    { format: "markdown", label: "Study Markdown", ext: ".md", icon: FileText, locked: false },
     { format: "html", label: "Printable HTML", ext: ".html", icon: Printer, locked: false },
-    { format: "bib", label: "BibTeX File", ext: ".bib", icon: BookOpen, locked: false },
+    {
+      format: "bibtex",
+      label: "BibTeX File",
+      ext: ".bib",
+      icon: BookOpen,
+      locked: !hasFeature(tier, "bibtex"),
+    },
   ];
 
   return (
@@ -883,6 +1091,27 @@ export default function PaperWorkspacePage({
                   onSelectionClear={() => setPendingSelection(null)}
                   onDeleteHighlight={handleDeleteHighlight}
                   onReopenHighlight={(hl) => {
+                    const normalized = hl.quote.trim().toLowerCase();
+                    const saved = selectionHistory.find(
+                      (item) =>
+                        item.selectedText.trim().toLowerCase() === normalized ||
+                        item.selectedText.trim().toLowerCase().includes(normalized) ||
+                        normalized.includes(item.selectedText.trim().toLowerCase())
+                    );
+                    if (saved) {
+                      setPanelVisible(true);
+                      setActiveTab("selection");
+                      setSelectionState({
+                        threadId: saved.threadId,
+                        selectedText: saved.selectedText,
+                        action: saved.action,
+                        page: saved.page,
+                        streaming: false,
+                        final: saved.final,
+                        followUps: saved.followUps ?? [],
+                      });
+                      return;
+                    }
                     void runSelectionStream("explain", hl.quote, { page: hl.page });
                   }}
                 />
@@ -938,16 +1167,32 @@ export default function PaperWorkspacePage({
                   capability={capability}
                   onCapabilityChange={setCapability}
                   selectionState={selectionState}
-                  hasHighlights={highlights.some((h) => h.action && h.action !== "highlight")}
+                  selectionHistory={selectionHistory}
+                  onSelectHistoryItem={(item) => {
+                    setSelectionState({
+                      threadId: item.threadId,
+                      selectedText: item.selectedText,
+                      action: item.action,
+                      page: item.page,
+                      streaming: false,
+                      final: item.final,
+                      followUps: item.followUps ?? [],
+                    });
+                  }}
+                  hasHighlights={highlights.length > 0}
                   onFollowUpSelection={async (question) => {
                     if (!selectionState) return;
                     await runSelectionStream("follow_up", selectionState.selectedText, {
                       question,
                       threadId: selectionState.threadId,
+                      page: selectionState.page,
                     });
                   }}
                   initialAnalyses={workspace.analyses}
                   initialNotes={workspace.notes}
+                  initialQaTurns={initialQaTurns}
+                  initialQaThreadId={initialQaThreadId}
+                  initialFigureAnalyses={initialFigureAnalyses}
                   selectedFigureId={selectedFigureId}
                   onSelectFigureId={setSelectedFigureId}
                   onNavigateCitation={handleNavigateCitation}
@@ -986,6 +1231,7 @@ export default function PaperWorkspacePage({
 
       <SelectionToolbar
         selectedText={pendingSelection?.text || ""}
+        hasMath={pendingSelection ? selectionLooksLikeMath(pendingSelection.text) : false}
         rect={pendingSelection?.rect}
         onAction={(action) => {
           if (!pendingSelection) return;

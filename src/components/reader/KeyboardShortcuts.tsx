@@ -9,8 +9,9 @@ const TAB_KEYS: Record<string, AnalysisTab> = {
   "3": "assumptions",
   "4": "qa",
   "5": "figures",
-  "6": "practice",
-  "7": "notes",
+  "6": "references",
+  "7": "practice",
+  "8": "notes",
 };
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -88,7 +89,7 @@ export function KeyboardShortcuts({
       <div className="space-y-1.5 pt-2 text-[11px]">
         <Shortcut keys="⌘/Ctrl + \\" label="Toggle analysis pane" />
         <Shortcut keys="⌘/Ctrl + ⇧ + F" label="Focus mode" />
-        <Shortcut keys="1–7" label="Switch analysis tabs" />
+        <Shortcut keys="1–8" label="Switch analysis tabs" />
         <Shortcut keys="?" label="Show / hide this help" />
       </div>
     </div>

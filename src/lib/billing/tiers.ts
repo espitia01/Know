@@ -50,11 +50,11 @@ export const TIERS: Record<EffectiveTier, TierDefinition> = {
     maxPagesPerPaper: 20,
     dailyTotalCalls: 5,
     capabilityDaily: { fast: 5, balanced: 0, deep: 0 },
-    features: ["summary", "qa", "selection"],
+    features: ["summary", "qa", "selection", "highlights"],
     summary: "Try Know on 1 paper (up to 20 pages) for 24 hours—no account required.",
     highlights: [
       "1 uploaded paper (up to 20 pages, kept 24h)",
-      "Clean LaTeX Markdown + PDF reader",
+      "Crisp PDF reader with persistent highlights",
       "5 Fast AI study actions",
       "Sign up anytime to keep your paper permanently",
     ],
@@ -72,7 +72,7 @@ export const TIERS: Record<EffectiveTier, TierDefinition> = {
     summary: "Sample the full reader on a few papers before you commit.",
     highlights: [
       "Up to 3 papers in your library (60 pages each)",
-      "Clean LaTeX Markdown + original PDF toggle",
+      "Crisp PDF reader with persistent highlights",
       "15 Fast AI study calls per day",
       "Grounded Q&A, passage explanations, notes & BibTeX",
     ],

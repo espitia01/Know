@@ -4,11 +4,13 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { verifyRequestAuth } from "@/lib/server/auth";
 import { loadOwnedPaper } from "@/lib/server/context/loader";
-import { handleRouteError, jsonOk, parseJsonBody } from "@/lib/server/http";
+import { ApiHttpError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/server/http";
 import { assertFeatureAccess } from "@/lib/server/quota";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const MAX_NOTES_PER_PAPER = 100;
 
 const createNoteSchema = z.object({
   title: z.string().min(1).max(200),
@@ -37,6 +39,7 @@ export async function GET(
       .doc(paperId)
       .collection("notes")
       .orderBy("updatedAt", "desc")
+      .limit(MAX_NOTES_PER_PAPER)
       .get();
 
     return jsonOk({ notes: snap.docs.map((d) => ({ id: d.id, ...d.data() })) });
@@ -56,6 +59,19 @@ export async function POST(
     await loadOwnedPaper(paperId, auth.uid);
     const body = await parseJsonBody(req, createNoteSchema);
 
+    const notesCol = getAdminDb()
+      .collection("papers")
+      .doc(paperId)
+      .collection("notes");
+    const countSnap = await notesCol.count().get();
+    if (countSnap.data().count >= MAX_NOTES_PER_PAPER) {
+      throw new ApiHttpError(
+        400,
+        "note_limit_reached",
+        `Maximum of ${MAX_NOTES_PER_PAPER} notes per paper reached.`
+      );
+    }
+
     const noteId = `note_${nanoid(10)}`;
     const now = Date.now();
     const record = {
@@ -68,12 +84,7 @@ export async function POST(
       serverUpdatedAt: FieldValue.serverTimestamp(),
     };
 
-    await getAdminDb()
-      .collection("papers")
-      .doc(paperId)
-      .collection("notes")
-      .doc(noteId)
-      .set(record);
+    await notesCol.doc(noteId).set(record);
 
     return jsonOk({ id: noteId, ...record }, 201);
   } catch (err) {

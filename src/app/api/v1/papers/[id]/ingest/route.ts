@@ -34,6 +34,13 @@ export async function POST(
     if (paper.status === "ready") {
       return jsonOk({ paperId, status: "ready" });
     }
+    if (
+      paper.status === "queued" ||
+      paper.status === "parsing" ||
+      paper.status === "indexing"
+    ) {
+      return jsonOk({ paperId, status: paper.status }, 202);
+    }
 
     const bucket = getAdminStorage().bucket();
     const file = bucket.file(paper.pdfStoragePath);
@@ -70,15 +77,38 @@ export async function POST(
       );
     }
 
-    await getAdminDb()
-      .collection("papers")
-      .doc(paperId)
-      .update({
+    // Atomically transition uploading/failed -> queued to prevent duplicate OCR runs
+    const db = getAdminDb();
+    const paperRef = db.collection("papers").doc(paperId);
+    const claimResult = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(paperRef);
+      if (!snap.exists) {
+        throw new ApiHttpError(404, "paper_not_found", "Paper not found.");
+      }
+      const currentStatus = String(snap.data()?.status || "uploading");
+      if (
+        currentStatus === "ready" ||
+        currentStatus === "queued" ||
+        currentStatus === "parsing" ||
+        currentStatus === "indexing"
+      ) {
+        return { claimed: false as const, status: currentStatus };
+      }
+      tx.update(paperRef, {
         pageCount,
         status: "queued",
         statusMessage: "Queued for academic OCR…",
         updatedAt: FieldValue.serverTimestamp(),
       });
+      return { claimed: true as const, status: "queued" };
+    });
+
+    if (!claimResult.claimed) {
+      return jsonOk(
+        { paperId, pageCount, status: claimResult.status },
+        claimResult.status === "ready" ? 200 : 202
+      );
+    }
 
     // When inline ingestion is enabled (local dev or Cloud Run with --no-cpu-throttling),
     // schedule OCR + glossary + vector indexing via Next.js after() so responses return immediately.

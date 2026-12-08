@@ -20,8 +20,17 @@ export async function POST(req: Request) {
     let returnUrl: string | undefined;
     const text = await req.text();
     if (text.trim()) {
-      const parsed = portalSchema.safeParse(JSON.parse(text));
-      if (parsed.success) returnUrl = parsed.data.returnUrl;
+      let raw: unknown;
+      try {
+        raw = JSON.parse(text);
+      } catch {
+        throw new ApiHttpError(400, "invalid_json", "Request body must be valid JSON.");
+      }
+      const parsed = portalSchema.safeParse(raw);
+      if (!parsed.success) {
+        throw new ApiHttpError(400, "validation_error", "Invalid returnUrl parameter.");
+      }
+      returnUrl = parsed.data.returnUrl;
     }
 
     const result = await createPortalSession({

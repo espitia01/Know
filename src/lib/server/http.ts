@@ -81,7 +81,45 @@ export function handleRouteError(err: unknown): NextResponse {
 export function extractClientIp(req: Request): string {
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
-    return forwarded.split(",")[0]?.trim() || "unknown";
+    const parts = forwarded
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0 && s.length <= 64 && /^[0-9a-fA-F:.]+$/.test(s));
+    if (parts.length > 0) {
+      return parts[0];
+    }
   }
-  return req.headers.get("x-real-ip")?.trim() || "unknown";
+  const realIp = req.headers.get("x-real-ip")?.trim() || "";
+  if (realIp && realIp.length <= 64 && /^[0-9a-fA-F:.]+$/.test(realIp)) {
+    return realIp;
+  }
+  return "unknown";
 }
+
+/**
+ * Validates that a client-supplied redirect URL matches the allowed app origin
+ * (strict scheme + host + port) to prevent open redirects.
+ */
+export function isSameOriginRedirectUrl(
+  rawUrl: string,
+  appUrlRaw: string,
+  allowLocalDev = process.env.NODE_ENV !== "production"
+): boolean {
+  try {
+    const target = new URL(rawUrl);
+    if (target.protocol !== "http:" && target.protocol !== "https:") return false;
+    if (target.username || target.password) return false;
+    const appUrl = new URL(appUrlRaw);
+    if (target.origin === appUrl.origin) return true;
+    if (
+      allowLocalDev &&
+      (target.origin === "http://localhost:3000" || target.origin === "http://127.0.0.1:3000")
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+

@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Calculator, Eye, HelpCircle, Lock } from "lucide-react";
 import { apiStream, ClientApiError } from "@/lib/client/api";
 import { hasFeature, type Capability, type EffectiveTier } from "@/lib/billing/tiers";
 import type { PaperAST } from "@/lib/paper/schema";
 import type { CitationRef, DerivationExercise } from "@/lib/server/ai/schemas";
-import { RichContent } from "@/components/analysis/RichContent";
+import { FormattedText, RichContent } from "@/components/analysis/RichContent";
 
 interface PracticePanelProps {
   paperId: string;
@@ -37,6 +37,12 @@ export function PracticePanel({
   const [revealedHints, setRevealedHints] = useState<Record<number, boolean>>({});
   const [revealedSolutions, setRevealedSolutions] = useState<Record<number, boolean>>({});
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialExercise && !exercise) {
+      setExercise(initialExercise);
+    }
+  }, [initialExercise, exercise]);
 
   const unlocked = hasFeature(tier, "derivation");
 
@@ -146,8 +152,16 @@ export function PracticePanel({
       {exercise && (exercise.title || exercise.goal) && (
         <div className="space-y-4">
           <div className="rounded-xl border border-border/70 bg-surface p-4">
-            <h4 className="text-sm font-semibold">{exercise.title}</h4>
-            {exercise.goal && <p className="mt-1 text-xs text-muted-foreground">{exercise.goal}</p>}
+            {exercise.title && (
+              <h4 className="text-sm font-semibold">
+                <FormattedText text={exercise.title} inline />
+              </h4>
+            )}
+            {exercise.goal && (
+              <div className="mt-1 text-xs text-muted-foreground">
+                <FormattedText text={exercise.goal} />
+              </div>
+            )}
             {exercise.startingPoint && (
               <div className="mt-3 border-t border-border/60 pt-3">
                 <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -175,7 +189,9 @@ export function PracticePanel({
                   <span className="mr-1.5 font-mono text-[11px] text-muted-foreground tabular-nums">
                     Step {n}
                   </span>
-                  <span className="font-normal text-foreground">{step.prompt}</span>
+                  <span className="font-normal text-foreground">
+                    <FormattedText text={step.prompt || ""} inline />
+                  </span>
                 </div>
 
                 <div className="flex gap-2">
@@ -199,7 +215,7 @@ export function PracticePanel({
 
                 {showHint && step.hint && (
                   <div className="rounded-lg border border-highlight-border bg-highlight-wash p-2.5 text-foreground">
-                    <strong>Hint:</strong> {step.hint}
+                    <strong>Hint:</strong> <FormattedText text={step.hint} inline />
                   </div>
                 )}
 
@@ -217,7 +233,7 @@ export function PracticePanel({
 
           {exercise.takeaway && (
             <div className="rounded-xl border border-success/40 bg-success/10 p-3.5 text-xs">
-              <strong>Takeaway:</strong> {exercise.takeaway}
+              <strong>Takeaway:</strong> <FormattedText text={exercise.takeaway} inline />
             </div>
           )}
         </div>

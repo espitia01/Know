@@ -53,13 +53,6 @@ export async function POST(
       );
     }
 
-    const reservation = await reserveQuota({
-      uid: auth.uid,
-      tier: auth.tier,
-      capability,
-      feature: "multi_qa",
-    });
-
     const loadedPapers: Array<{ id: string; title: string; ast: Awaited<ReturnType<typeof loadPaperAst>> }> = [];
     for (const pid of paperIds.slice(0, 15)) {
       try {
@@ -80,6 +73,13 @@ export async function POST(
         "None of the papers in this workspace have finished OCR processing yet."
       );
     }
+
+    const reservation = await reserveQuota({
+      uid: auth.uid,
+      tier: auth.tier,
+      capability,
+      feature: "multi_qa",
+    });
 
     const chunks = await retrieveAcrossPapers({
       uid: auth.uid,

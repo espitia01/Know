@@ -55,8 +55,13 @@ export async function ensureThread(params: {
   const db = getAdminDb();
   const threadsRef = db.collection("papers").doc(params.paperId).collection("threads");
 
-  if (params.threadId) {
-    const docRef = threadsRef.doc(params.threadId);
+  const safeThreadId =
+    params.threadId && /^[a-zA-Z0-9_-]{3,64}$/.test(params.threadId)
+      ? params.threadId
+      : undefined;
+
+  if (safeThreadId) {
+    const docRef = threadsRef.doc(safeThreadId);
     const snap = await docRef.get();
     if (snap.exists && snap.data()?.uid === params.uid) {
       const msgSnap = await docRef
@@ -79,11 +84,11 @@ export async function ensureThread(params: {
         })
         .filter((m) => m.content.trim().length > 0);
 
-      return { threadId: params.threadId, messages };
+      return { threadId: safeThreadId, messages };
     }
   }
 
-  const newId = params.threadId || `thr_${nanoid(12)}`;
+  const newId = `thr_${nanoid(12)}`;
   await threadsRef.doc(newId).set({
     uid: params.uid,
     kind: params.kind,

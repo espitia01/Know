@@ -11,6 +11,7 @@ export type HighlightColor = "yellow" | "green" | "blue" | "pink";
 
 interface SelectionToolbarProps {
   selectedText: string;
+  hasMath?: boolean;
   rect?: { top: number; left: number; width: number; bottom: number } | null;
   onAction: (action: SelectionAction) => void;
   onHighlight: (color: HighlightColor) => void;
@@ -27,6 +28,7 @@ const SWATCH_CLASS: Record<HighlightColor, string> = {
 
 export function SelectionToolbar({
   selectedText,
+  hasMath = false,
   rect,
   onAction,
   onHighlight,
@@ -87,27 +89,31 @@ export function SelectionToolbar({
         </button>
       </Tooltip>
 
-      <Tooltip content={FEATURE_TOOLTIPS.Derive} side="bottom">
-        <button
-          type="button"
-          onClick={() => onAction("derive")}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
-        >
-          <Calculator className="h-3 w-3" aria-hidden />
-          Derive
-        </button>
-      </Tooltip>
+      {hasMath && (
+        <>
+          <Tooltip content={FEATURE_TOOLTIPS.Derive} side="bottom">
+            <button
+              type="button"
+              onClick={() => onAction("derive")}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
+            >
+              <Calculator className="h-3 w-3" aria-hidden />
+              Derive
+            </button>
+          </Tooltip>
 
-      <Tooltip content={FEATURE_TOOLTIPS.Steps} side="bottom">
-        <button
-          type="button"
-          onClick={() => onAction("skipped_steps")}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
-        >
-          <ListChecks className="h-3 w-3" aria-hidden />
-          Steps
-        </button>
-      </Tooltip>
+          <Tooltip content={FEATURE_TOOLTIPS.Steps} side="bottom">
+            <button
+              type="button"
+              onClick={() => onAction("skipped_steps")}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-accent"
+            >
+              <ListChecks className="h-3 w-3" aria-hidden />
+              Steps
+            </button>
+          </Tooltip>
+        </>
+      )}
 
       <div className="mx-1 h-4 w-px bg-border/80" />
 

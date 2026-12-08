@@ -36,6 +36,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /feedback/{feedbackId} {
+      allow read, write: if false;
+    }
+
     // Papers & subcollections: owners can read in real time (onSnapshot);
     // all mutations flow through validated /api/v1/* or Cloud Functions Admin SDK.
     match /papers/{paperId} {

@@ -341,12 +341,31 @@ export function buildPaperAst(
     }
 
     // 4. References section entries
-    if (/^(references|bibliography)\b/i.test(sec.title)) {
-      const refEntries = sec.markdown
-        .split(/\n(?=\[\d+\]|\d+\.\s|- )/)
+    if (
+      /^(references|bibliography|works cited|literature cited|notes and references)\b/i.test(
+        sec.title.trim()
+      )
+    ) {
+      const cleaned = sec.markdown
+        .replace(/^#{1,4}\s+.*$/gm, "")
+        .replace(/\r\n/g, "\n")
+        .trim();
+      let refEntries = cleaned
+        .split(/\n(?=\s*(?:\[\d+\]|\d+\.\s+|- ))/)
         .map((r) => r.replace(/\s+/g, " ").trim())
-        .filter((r) => r.length > 20 && !/^#{1,4}\s+references/i.test(r));
-      references.push(...refEntries.slice(0, 200));
+        .filter((r) => r.length > 20);
+      if (refEntries.length <= 1) {
+        refEntries = cleaned
+          .split(/\n{2,}/)
+          .map((r) => r.replace(/\s+/g, " ").trim())
+          .filter((r) => r.length > 20);
+      }
+      references.push(
+        ...refEntries
+          .map((r) => r.replace(/^(?:\[\d+\]|\d+\.|-)\s*/, "").trim())
+          .filter((r) => r.length > 15)
+          .slice(0, 250)
+      );
     }
   }
 

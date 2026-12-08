@@ -86,7 +86,27 @@ function escapeHtml(s: string): string {
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+/**
+ * Safely renders inline bold, italic, and code spans AFTER HTML escaping so
+ * untrusted tags can never be injected. Math delimiters ($...$, $$...$$) are
+ * preserved verbatim for KaTeX auto-render.
+ */
+function formatInlineEscaped(raw: string): string {
+  const escaped = escapeHtml(raw);
+  // Protect inline code spans first so asterisks inside code aren't converted
+  const codeSpans: string[] = [];
+  const withPlaceholders = escaped.replace(/`([^`\n]+)`/g, (_m, inner: string) => {
+    const idx = codeSpans.push(`<code>${inner}</code>`) - 1;
+    return `@@CODE_${idx}@@`;
+  });
+  const formatted = withPlaceholders
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
+  return formatted.replace(/@@CODE_(\d+)@@/g, (_m, i: string) => codeSpans[Number(i)] ?? "");
 }
 
 /**
@@ -99,10 +119,10 @@ export function buildPrintableHtmlExport(input: ExportBundleInput): string {
   const paragraphs = md
     .split(/\n{2,}/)
     .map((block) => {
-      if (block.startsWith("# ")) return `<h1>${escapeHtml(block.slice(2))}</h1>`;
-      if (block.startsWith("## ")) return `<h2>${escapeHtml(block.slice(3))}</h2>`;
-      if (block.startsWith("### ")) return `<h3>${escapeHtml(block.slice(4))}</h3>`;
-      if (block.startsWith("> ")) return `<blockquote>${escapeHtml(block.slice(2))}</blockquote>`;
+      if (block.startsWith("# ")) return `<h1>${formatInlineEscaped(block.slice(2))}</h1>`;
+      if (block.startsWith("## ")) return `<h2>${formatInlineEscaped(block.slice(3))}</h2>`;
+      if (block.startsWith("### ")) return `<h3>${formatInlineEscaped(block.slice(4))}</h3>`;
+      if (block.startsWith("> ")) return `<blockquote>${formatInlineEscaped(block.slice(2))}</blockquote>`;
       if (block.startsWith("```")) {
         const inner = block.replace(/^```[^\n]*\n?/, "").replace(/\n?```$/, "");
         return `<pre><code>${escapeHtml(inner)}</code></pre>`;
@@ -110,11 +130,11 @@ export function buildPrintableHtmlExport(input: ExportBundleInput): string {
       if (block.startsWith("- ")) {
         const items = block
           .split("\n")
-          .map((l) => `<li>${escapeHtml(l.replace(/^- /, ""))}</li>`)
+          .map((l) => `<li>${formatInlineEscaped(l.replace(/^- /, ""))}</li>`)
           .join("");
         return `<ul>${items}</ul>`;
       }
-      return `<p>${escapeHtml(block).replace(/\n/g, "<br/>")}</p>`;
+      return `<p>${formatInlineEscaped(block).replace(/\n/g, "<br/>")}</p>`;
     })
     .join("\n");
 
@@ -123,14 +143,19 @@ export function buildPrintableHtmlExport(input: ExportBundleInput): string {
 <head>
   <meta charset="utf-8" />
   <title>${title} — Know Study Guide</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css" crossorigin="anonymous" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/contrib/auto-render.min.js" crossorigin="anonymous"
+    onload="renderMathInElement(document.body, { delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}, {left: '\\\\(', right: '\\\\)', display: false}, {left: '\\\\[', right: '\\\\]', display: true}], throwOnError: false });"></script>
   <style>
     body { font-family: Georgia, "Times New Roman", serif; max-width: 780px; margin: 2.5rem auto; padding: 0 1.5rem; color: #1c1917; line-height: 1.7; }
     h1, h2, h3 { font-family: system-ui, -apple-system, sans-serif; color: #0c0a09; letter-spacing: -0.02em; }
     h1 { font-size: 1.9rem; border-bottom: 1px solid #e7e5e4; padding-bottom: 0.75rem; }
     h2 { font-size: 1.3rem; margin-top: 2rem; }
     blockquote { border-left: 3px solid #78716c; margin: 1rem 0; padding: 0.25rem 1rem; color: #44403c; background: #fafaf9; }
+    code { background: #f5f5f4; padding: 0.1rem 0.3rem; border-radius: 3px; font-size: 0.88em; }
     pre { background: #f5f5f4; padding: 0.85rem 1rem; border-radius: 6px; overflow-x: auto; font-size: 0.85rem; }
+    pre code { background: transparent; padding: 0; }
     @media print { body { margin: 0; max-width: none; } }
   </style>
 </head>

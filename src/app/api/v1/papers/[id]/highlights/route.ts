@@ -3,11 +3,13 @@ import { nanoid } from "nanoid";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { verifyRequestAuth } from "@/lib/server/auth";
 import { loadOwnedPaper } from "@/lib/server/context/loader";
-import { handleRouteError, jsonOk, parseJsonBody } from "@/lib/server/http";
+import { ApiHttpError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/server/http";
 import { assertFeatureAccess } from "@/lib/server/quota";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const MAX_HIGHLIGHTS_PER_PAPER = 200;
 
 const regionSchema = z.object({
   pageNum: z.number().int().min(1),
@@ -43,6 +45,7 @@ export async function GET(
       .doc(paperId)
       .collection("highlights")
       .orderBy("createdAt", "desc")
+      .limit(MAX_HIGHLIGHTS_PER_PAPER)
       .get();
 
     return jsonOk({ highlights: snap.docs.map((d) => ({ id: d.id, ...d.data() })) });
@@ -57,18 +60,22 @@ export async function POST(
 ) {
   try {
     const auth = await verifyRequestAuth(req);
+    assertFeatureAccess(auth.tier, "highlights");
     const { id: paperId } = await context.params;
     await loadOwnedPaper(paperId, auth.uid);
     const body = await parseJsonBody(req, createHighlightSchema);
 
-    // Allow persisting highlight geometry for selection actions even on trial/free tiers,
-    // while keeping standalone highlights checked for highlights access if needed.
-    if (body.action === "highlight") {
-      try {
-        assertFeatureAccess(auth.tier, "highlights");
-      } catch {
-        // Still allow persistent yellow/color highlights on core PDF reader
-      }
+    const highlightsCol = getAdminDb()
+      .collection("papers")
+      .doc(paperId)
+      .collection("highlights");
+    const countSnap = await highlightsCol.count().get();
+    if (countSnap.data().count >= MAX_HIGHLIGHTS_PER_PAPER) {
+      throw new ApiHttpError(
+        400,
+        "highlight_limit_reached",
+        `Maximum of ${MAX_HIGHLIGHTS_PER_PAPER} highlights per paper reached.`
+      );
     }
 
     const highlightId = `hl_${nanoid(10)}`;
@@ -84,12 +91,7 @@ export async function POST(
       createdAt: Date.now(),
     };
 
-    await getAdminDb()
-      .collection("papers")
-      .doc(paperId)
-      .collection("highlights")
-      .doc(highlightId)
-      .set(record);
+    await highlightsCol.doc(highlightId).set(record);
 
     return jsonOk({ id: highlightId, ...record }, 201);
   } catch (err) {

@@ -64,11 +64,12 @@ export async function GET(
 
     const db = getAdminDb();
     const paperRef = db.collection("papers").doc(paperId);
-    const [analysesSnap, threadsSnap, notesSnap, highlightsSnap] = await Promise.all([
+    const [analysesSnap, threadsSnap, notesSnap, highlightsSnap, figuresSnap] = await Promise.all([
       paperRef.collection("analyses").get(),
-      paperRef.collection("threads").orderBy("updatedAt", "desc").limit(30).get(),
+      paperRef.collection("threads").orderBy("updatedAt", "desc").limit(20).get(),
       paperRef.collection("notes").orderBy("updatedAt", "desc").limit(100).get(),
       paperRef.collection("highlights").orderBy("createdAt", "desc").limit(200).get(),
+      paperRef.collection("figures").get(),
     ]);
 
     const analyses: Record<string, unknown> = {};
@@ -76,13 +77,35 @@ export async function GET(
       analyses[d.id] = d.data();
     }
 
+    const figureAnalyses: Record<string, unknown> = {};
+    for (const d of figuresSnap.docs) {
+      figureAnalyses[d.id] = { id: d.id, ...d.data() };
+    }
+
+    // Hydrate ordered messages for recent threads so selections, Q&A, and figure Q&A persist across reloads
+    const threads = await Promise.all(
+      threadsSnap.docs.map(async (d) => {
+        const msgSnap = await d.ref
+          .collection("messages")
+          .orderBy("createdAt", "asc")
+          .limit(30)
+          .get();
+        return {
+          id: d.id,
+          ...d.data(),
+          messages: msgSnap.docs.map((m) => ({ id: m.id, ...m.data() })),
+        };
+      })
+    );
+
     return jsonOk({
       paper,
       pdfUrl,
       ast,
       figureUrls,
+      figureAnalyses,
       analyses,
-      threads: threadsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
+      threads,
       notes: notesSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       highlights: highlightsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
     });
