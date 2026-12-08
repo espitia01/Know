@@ -18,6 +18,7 @@ import { collection, onSnapshot, orderBy, query, where } from "firebase/firestor
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { UserMenu } from "@/components/ui/UserMenu";
 import { BibtexModal } from "@/components/ui/BibtexModal";
+import { GoogleDriveImportButton } from "@/components/upload/GoogleDriveImportButton";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { getFirebaseClient } from "@/lib/firebase/client";
 import { apiFetch } from "@/lib/client/api";
@@ -272,10 +273,18 @@ export default function LibraryPage() {
           <span className="text-[12px] font-medium tabular-nums text-muted-foreground">
             {papers.length} paper{papers.length !== 1 ? "s" : ""}
           </span>
+          <GoogleDriveImportButton
+            compact
+            onError={(msg) => setError(msg)}
+            onImported={(paperId) => {
+              void refreshMe();
+              router.push(`/paper/${paperId}`);
+            }}
+          />
           <Link
             href="/dashboard"
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border/60 bg-background px-2.5 text-[12px] font-medium text-foreground/90 transition-colors hover:bg-accent/60"
-            title="Upload a PDF or import from Google Drive"
+            title="Upload a PDF or import from Google Workspace"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden />
             Upload

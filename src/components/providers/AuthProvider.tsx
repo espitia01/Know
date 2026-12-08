@@ -15,6 +15,7 @@ import {
   linkWithCredential,
   linkWithPopup,
   onAuthStateChanged,
+  reauthenticateWithPopup,
   signInAnonymously,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -25,6 +26,44 @@ import { getFirebaseClient } from "@/lib/firebase/client";
 import { apiFetch } from "@/lib/client/api";
 import type { BillingInterval, EffectiveTier, PlanTier, TierDefinition } from "@/lib/billing/tiers";
 import type { UserPreferences } from "@/lib/server/auth";
+
+const GWS_TOKEN_KEY = "know-gws-drive-token:v1";
+const GWS_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
+
+export function saveGoogleWorkspaceToken(accessToken: string): void {
+  try {
+    const payload = JSON.stringify({
+      token: accessToken,
+      expiresAt: Date.now() + 50 * 60 * 1000,
+    });
+    window.sessionStorage.setItem(GWS_TOKEN_KEY, payload);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getCachedGoogleWorkspaceToken(): string | null {
+  try {
+    const raw = window.sessionStorage.getItem(GWS_TOKEN_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { token?: string; expiresAt?: number };
+    if (parsed.token && typeof parsed.expiresAt === "number" && parsed.expiresAt > Date.now()) {
+      return parsed.token;
+    }
+    window.sessionStorage.removeItem(GWS_TOKEN_KEY);
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearGoogleWorkspaceToken(): void {
+  try {
+    window.sessionStorage.removeItem(GWS_TOKEN_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 export interface MePayload {
   user: {
@@ -57,16 +96,26 @@ interface AuthContextValue {
   me: MePayload | null;
   loading: boolean;
   refreshMe: () => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: (opts?: { includeWorkspaceDrive?: boolean }) => Promise<string | null>;
+  connectGoogleWorkspace: () => Promise<string>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string) => Promise<void>;
   startGuestTrial: () => Promise<void>;
-  upgradeGuestWithGoogle: () => Promise<void>;
+  upgradeGuestWithGoogle: (opts?: { includeWorkspaceDrive?: boolean }) => Promise<string | null>;
   upgradeGuestWithEmail: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+function buildGoogleProvider(includeWorkspaceDrive: boolean): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  if (includeWorkspaceDrive) {
+    provider.addScope(GWS_SCOPE);
+  }
+  return provider;
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -101,10 +150,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => unsub();
   }, [refreshMe]);
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = async (opts?: { includeWorkspaceDrive?: boolean }) => {
     const { auth } = getFirebaseClient();
-    await signInWithPopup(auth, new GoogleAuthProvider());
+    const includeDrive = Boolean(opts?.includeWorkspaceDrive);
+    const result = await signInWithPopup(auth, buildGoogleProvider(includeDrive));
+    const cred = GoogleAuthProvider.credentialFromResult(result);
+    if (includeDrive && cred?.accessToken) {
+      saveGoogleWorkspaceToken(cred.accessToken);
+    }
     await refreshMe();
+    return cred?.accessToken ?? null;
+  };
+
+  const connectGoogleWorkspace = async (): Promise<string> => {
+    const { auth } = getFirebaseClient();
+    const provider = buildGoogleProvider(true);
+    const current = auth.currentUser;
+    let result;
+    if (current && !current.isAnonymous && current.providerData.some((p) => p.providerId === "google.com")) {
+      result = await reauthenticateWithPopup(current, provider);
+    } else if (current && current.isAnonymous) {
+      result = await linkWithPopup(current, provider);
+      await current.getIdToken(true);
+      await apiFetch("/api/v1/me/claim-trial", { method: "POST" });
+      await refreshMe();
+    } else {
+      result = await signInWithPopup(auth, provider);
+      await refreshMe();
+    }
+    const cred = GoogleAuthProvider.credentialFromResult(result);
+    if (!cred?.accessToken) {
+      throw new Error("Could not obtain Google Workspace access token. Please allow Drive read access.");
+    }
+    saveGoogleWorkspaceToken(cred.accessToken);
+    return cred.accessToken;
   };
 
   const signInWithEmail = async (email: string, password: string) => {
@@ -127,16 +206,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await refreshMe();
   };
 
-  const upgradeGuestWithGoogle = async () => {
+  const upgradeGuestWithGoogle = async (opts?: { includeWorkspaceDrive?: boolean }) => {
     const { auth } = getFirebaseClient();
+    const includeDrive = Boolean(opts?.includeWorkspaceDrive);
+    const provider = buildGoogleProvider(includeDrive);
+    let accessToken: string | null = null;
     if (!auth.currentUser) {
-      await signInWithPopup(auth, new GoogleAuthProvider());
+      const res = await signInWithPopup(auth, provider);
+      accessToken = GoogleAuthProvider.credentialFromResult(res)?.accessToken ?? null;
     } else if (auth.currentUser.isAnonymous) {
-      await linkWithPopup(auth.currentUser, new GoogleAuthProvider());
+      const res = await linkWithPopup(auth.currentUser, provider);
+      accessToken = GoogleAuthProvider.credentialFromResult(res)?.accessToken ?? null;
       await auth.currentUser.getIdToken(true);
       await apiFetch("/api/v1/me/claim-trial", { method: "POST" });
     }
+    if (includeDrive && accessToken) {
+      saveGoogleWorkspaceToken(accessToken);
+    }
     await refreshMe();
+    return accessToken;
   };
 
   const upgradeGuestWithEmail = async (email: string, password: string) => {
@@ -154,6 +242,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     const { auth } = getFirebaseClient();
+    clearGoogleWorkspaceToken();
     await firebaseSignOut(auth);
     setMe(null);
   };
@@ -166,6 +255,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         refreshMe,
         signInWithGoogle,
+        connectGoogleWorkspace,
         signInWithEmail,
         signUpWithEmail,
         startGuestTrial,

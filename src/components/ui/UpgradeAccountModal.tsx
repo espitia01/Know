@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { GoogleLogo } from "@/components/ui/GoogleLogo";
 
 interface UpgradeAccountModalProps {
   open: boolean;
@@ -80,9 +81,10 @@ export function UpgradeAccountModal({ open, onClose }: UpgradeAccountModalProps)
           type="button"
           disabled={busy}
           onClick={() => void handleGoogle()}
-          className="mt-5 w-full rounded-md border border-border bg-background px-4 py-2.5 text-sm font-medium transition-colors hover:bg-accent disabled:opacity-50"
+          className="mt-5 inline-flex w-full items-center justify-center gap-2.5 rounded-md border border-border bg-background px-4 py-2.5 text-sm font-medium transition-colors hover:bg-accent disabled:opacity-50"
         >
-          Continue with Google
+          <GoogleLogo className="h-4 w-4 shrink-0" />
+          <span>Continue with Google</span>
         </button>
 
         <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">

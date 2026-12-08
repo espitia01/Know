@@ -2,15 +2,46 @@ import type { PaperAST } from "@/lib/paper/schema";
 import type {
   AssumptionsAnalysis,
   ContentBlock,
+  DerivationExercise,
   PreReadingAnalysis,
   SummaryAnalysis,
 } from "@/lib/server/ai/schemas";
+
+export interface ExportThreadTurn {
+  q: string;
+  title?: string;
+  blocks: ContentBlock[];
+}
+
+export interface ExportSelectionThread {
+  title: string;
+  selectedText: string;
+  action: string;
+  page?: number;
+  turns: ExportThreadTurn[];
+}
+
+export interface ExportFigureAnalysis {
+  id: string;
+  label: string;
+  page: number;
+  caption: string;
+  takeaway?: string;
+  visionSummary?: string;
+  variables?: string[];
+  blocks?: ContentBlock[];
+}
 
 export interface ExportBundleInput {
   ast: PaperAST;
   summary?: SummaryAnalysis | null;
   preReading?: PreReadingAnalysis | null;
   assumptions?: AssumptionsAnalysis | null;
+  exercise?: DerivationExercise | null;
+  selectionThreads?: ExportSelectionThread[];
+  qaTurns?: ExportThreadTurn[];
+  figureAnalyses?: ExportFigureAnalysis[];
+  references?: string[];
   notes: Array<{ title: string; content: string }>;
   highlights: Array<{ quote: string; page: number }>;
 }

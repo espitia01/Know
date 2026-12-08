@@ -55,7 +55,19 @@ export default function DashboardPage() {
   const [error, setError] = useState("");
   const [showFeedback, setShowFeedback] = useState(false);
   const [showClaimModal, setShowClaimModal] = useState(false);
+  const [autoOpenWorkspace, setAutoOpenWorkspace] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("importWorkspace") === "1") {
+      setAutoOpenWorkspace(true);
+      params.delete("importWorkspace");
+      const clean = params.toString();
+      window.history.replaceState({}, "", clean ? `/dashboard?${clean}` : "/dashboard");
+    }
+  }, []);
 
   const firstName = firebaseUser?.displayName?.split(/\s+/)[0] ?? null;
   const studyHeadline = getStudyHeadline(firstName);
@@ -331,6 +343,7 @@ export default function DashboardPage() {
           </div>
           <div className="flex justify-center">
             <GoogleDriveImportButton
+              autoOpen={autoOpenWorkspace}
               onError={setError}
               onImported={(paperId) => {
                 void refreshMe();

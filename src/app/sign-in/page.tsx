@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { GoogleLogo, GoogleWorkspaceIcon } from "@/components/ui/GoogleLogo";
 import { useAuth } from "@/components/providers/AuthProvider";
 
 export default function SignInPage() {
@@ -15,12 +16,12 @@ export default function SignInPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const handleGoogle = async () => {
+  const handleGoogle = async (includeWorkspaceDrive = false) => {
     setBusy(true);
     setError(null);
     try {
-      await signInWithGoogle();
-      router.push("/dashboard");
+      await signInWithGoogle({ includeWorkspaceDrive });
+      router.push(includeWorkspaceDrive ? "/dashboard?importWorkspace=1" : "/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Google sign-in failed.");
     } finally {
@@ -68,14 +69,27 @@ export default function SignInPage() {
           </div>
         )}
 
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void handleGoogle()}
-          className="w-full rounded-xl border border-border bg-background py-2.5 text-[13.5px] font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
-        >
-          Continue with Google
-        </button>
+        <div className="space-y-2.5">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleGoogle(false)}
+            className="inline-flex w-full items-center justify-center gap-2.5 rounded-xl border border-border bg-background px-4 py-2.5 text-[13.5px] font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+          >
+            <GoogleLogo className="h-4 w-4 shrink-0" />
+            <span>Continue with Google</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleGoogle(true)}
+            className="inline-flex w-full items-center justify-center gap-2.5 rounded-xl border border-border/80 bg-muted/35 px-4 py-2.5 text-[13px] font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+          >
+            <GoogleWorkspaceIcon className="h-4 w-4 shrink-0" />
+            <span>Sign in &amp; Import from Google Workspace</span>
+          </button>
+        </div>
 
         <div className="my-4 flex items-center gap-3 text-[12px] text-muted-foreground">
           <div className="h-px flex-1 bg-border" />

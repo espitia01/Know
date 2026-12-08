@@ -30,12 +30,13 @@ const driveImportSchema = z.object({
   fileId: z.string().min(4).max(200).regex(/^[a-zA-Z0-9_-]+$/),
   accessToken: z.string().min(10).max(4096),
   filename: z.string().min(1).max(240).optional(),
+  mimeType: z.string().max(120).optional(),
   folder: z.string().max(80).nullable().optional(),
 });
 
 /**
- * Streams a PDF selected via Google Picker directly from Google Drive API into
- * Firebase Storage, enforces tier paper/page caps, and queues Datalab OCR.
+ * Streams a PDF or Google Doc (exported as PDF) selected from Google Workspace
+ * Drive directly into Firebase Storage, enforces tier paper/page caps, and queues OCR.
  */
 export async function POST(req: Request) {
   try {
@@ -44,7 +45,10 @@ export async function POST(req: Request) {
     await assertPaperCap(auth.uid, auth.tier);
 
     const body = await parseJsonBody(req, driveImportSchema);
-    const driveUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(body.fileId)}?alt=media`;
+    const isGoogleDoc = body.mimeType === "application/vnd.google-apps.document";
+    const driveUrl = isGoogleDoc
+      ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(body.fileId)}/export?mimeType=application/pdf`
+      : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(body.fileId)}?alt=media&supportsAllDrives=true`;
 
     const driveRes = await fetch(driveUrl, {
       headers: {
@@ -56,7 +60,7 @@ export async function POST(req: Request) {
       throw new ApiHttpError(
         driveRes.status === 401 || driveRes.status === 403 ? 401 : 502,
         "drive_download_failed",
-        "Could not download the selected PDF from Google Drive."
+        "Could not download the selected file from Google Workspace."
       );
     }
 

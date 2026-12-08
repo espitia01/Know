@@ -1,4 +1,5 @@
 import PptxGenJS from "pptxgenjs";
+import { normalizeMathDelimiters } from "@/lib/latex";
 import { blocksToPlainText, type ExportBundleInput } from "@/lib/server/exports/types";
 
 const BG_COLOR = "FAF9F5";
@@ -6,17 +7,40 @@ const TEXT_DARK = "1E1C1A";
 const TEXT_MUTED = "5C5852";
 const ACCENT = "2F5D62";
 
+function cleanSlideText(text: string): string {
+  return normalizeMathDelimiters(text || "")
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1$2")
+    .replace(/\$\$([\s\S]*?)\$\$/g, "$1")
+    .replace(/\$([^$\n]+?)\$/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function truncate(text: string, maxLen: number): string {
-  const clean = text.replace(/\s+/g, " ").trim();
+  const clean = cleanSlideText(text);
   return clean.length <= maxLen ? clean : `${clean.slice(0, maxLen - 1)}…`;
 }
 
 /**
  * Generates a clean widescreen 16:9 PowerPoint (.pptx) seminar deck directly in
- * TypeScript using pptxgenjs (zero Python dependencies).
+ * TypeScript using pptxgenjs, consistently mirroring every populated Analysis Pane tab.
  */
 export async function buildPptxExport(input: ExportBundleInput): Promise<Buffer> {
-  const { ast, summary, preReading, assumptions, notes } = input;
+  const {
+    ast,
+    summary,
+    preReading,
+    assumptions,
+    exercise,
+    selectionThreads = [],
+    qaTurns = [],
+    figureAnalyses = [],
+    references = [],
+    notes,
+    highlights,
+  } = input;
+
   const pptx = new PptxGenJS();
   pptx.layout = "LAYOUT_WIDE";
   pptx.author = "Know Academic Reader";
@@ -107,7 +131,11 @@ export async function buildPptxExport(input: ExportBundleInput): Promise<Buffer>
 
   // Slide 2: Overview / Problem Statement
   const s2 = pptx.addSlide();
-  addHeader(s2, "Core Contribution & Problem", `${ast.pageCount} pages • ${ast.sections.length} sections`);
+  addHeader(
+    s2,
+    "Core Contribution & Problem",
+    `${ast.pageCount} pages • ${ast.sections.length} sections`
+  );
   const lead = summary?.oneLiner || ast.frontMatter.abstract || "Paper overview";
   s2.addText(truncate(lead, 420), {
     x: 0.6,
@@ -169,7 +197,7 @@ export async function buildPptxExport(input: ExportBundleInput): Promise<Buffer>
     valign: "top",
   });
 
-  // Slide 4: Key Results & Takeaways
+  // Slide 4: Key Results & Takeaways (Summary tab)
   if (summary) {
     const s4 = pptx.addSlide();
     addHeader(s4, "Key Results & Takeaways");
@@ -201,50 +229,45 @@ export async function buildPptxExport(input: ExportBundleInput): Promise<Buffer>
     }
   }
 
-  // Slide 5: Assumptions & Limitations (if present)
-  if (assumptions && (assumptions.explicitAssumptions.length > 0 || assumptions.implicitAssumptions.length > 0)) {
-    const s5 = pptx.addSlide();
-    addHeader(s5, "Assumptions & Limitations");
-    const items = [
-      ...assumptions.explicitAssumptions.slice(0, 3).map((a) => `Explicit: ${truncate(a.statement, 160)}`),
-      ...assumptions.implicitAssumptions.slice(0, 3).map((a) => `Implicit (${a.severity}): ${truncate(a.statement, 160)}`),
-    ].map((text) => ({ text, options: { bullet: true, breakLine: true } }));
-    s5.addText(items, {
-      x: 0.6,
-      y: 1.65,
-      w: 12.1,
-      h: 5.0,
-      fontSize: 14,
-      color: TEXT_DARK,
-      valign: "top",
-    });
-  } else if (preReading && preReading.prerequisites.length > 0) {
-    const s5 = pptx.addSlide();
-    addHeader(s5, "Prerequisites & Notation");
+  // Pre-Reading Prep Slide (Prepare tab)
+  if (preReading && preReading.prerequisites.length > 0) {
+    const slide = pptx.addSlide();
+    addHeader(
+      slide,
+      "Pre-Reading Prep & Prerequisites",
+      `${preReading.difficulty} • ~${preReading.estimatedMinutes} min read`
+    );
     const items = preReading.prerequisites.slice(0, 5).map((p) => ({
-      text: `${p.topic}: ${truncate(p.quickPrimer, 160)}`,
+      text: `${p.topic}: ${truncate(p.quickPrimer, 170)}`,
       options: { bullet: true, breakLine: true },
     }));
-    s5.addText(items, {
+    slide.addText(items, {
       x: 0.6,
       y: 1.65,
       w: 12.1,
       h: 5.0,
-      fontSize: 14,
+      fontSize: 13.5,
       color: TEXT_DARK,
       valign: "top",
     });
   }
 
-  // Slide 6: Figures Catalog or Personal Study Notes
-  if (ast.figures.length > 0) {
-    const s6 = pptx.addSlide();
-    addHeader(s6, "Key Figures", `${ast.figures.length} extracted figures`);
-    const figLines = ast.figures.slice(0, 6).map((f) => ({
-      text: `${f.label} (p.${f.page}): ${truncate(f.visionSummary || f.caption, 180)}`,
-      options: { bullet: true, breakLine: true },
-    }));
-    s6.addText(figLines, {
+  // Assumptions Audit Slide (Assumptions tab)
+  if (
+    assumptions &&
+    (assumptions.explicitAssumptions.length > 0 || assumptions.implicitAssumptions.length > 0)
+  ) {
+    const slide = pptx.addSlide();
+    addHeader(slide, "Assumptions Audit");
+    const items = [
+      ...assumptions.explicitAssumptions
+        .slice(0, 3)
+        .map((a) => `Explicit: ${truncate(a.statement, 160)}`),
+      ...assumptions.implicitAssumptions
+        .slice(0, 3)
+        .map((a) => `Implicit (${a.severity}): ${truncate(a.statement, 160)}`),
+    ].map((text) => ({ text, options: { bullet: true, breakLine: true } }));
+    slide.addText(items, {
       x: 0.6,
       y: 1.65,
       w: 12.1,
@@ -253,20 +276,140 @@ export async function buildPptxExport(input: ExportBundleInput): Promise<Buffer>
       color: TEXT_DARK,
       valign: "top",
     });
-  } else if (notes.length > 0) {
-    const s6 = pptx.addSlide();
-    addHeader(s6, "Study Notes");
-    const noteLines = notes.slice(0, 5).map((n) => ({
-      text: `${n.title}: ${truncate(n.content, 180)}`,
-      options: { bullet: true, breakLine: true },
-    }));
-    s6.addText(noteLines, {
+  }
+
+  // Selection Explanations & Derivations Slide (Selection tab)
+  if (selectionThreads.length > 0) {
+    const slide = pptx.addSlide();
+    addHeader(
+      slide,
+      "Highlighted Explanations & Derivations",
+      `${selectionThreads.length} analyzed passage${selectionThreads.length === 1 ? "" : "s"}`
+    );
+    const items = selectionThreads.slice(0, 4).map((sel) => {
+      const answerSnippet = sel.turns[0] ? truncate(blocksToPlainText(sel.turns[0].blocks), 170) : "";
+      return {
+        text: `${truncate(sel.title, 70)} — ${answerSnippet}`,
+        options: { bullet: true, breakLine: true },
+      };
+    });
+    slide.addText(items, {
       x: 0.6,
       y: 1.65,
       w: 12.1,
       h: 5.0,
-      fontSize: 13.5,
+      fontSize: 13,
       color: TEXT_DARK,
+      valign: "top",
+    });
+  }
+
+  // Paper Q&A Slide (Q&A tab)
+  if (qaTurns.length > 0) {
+    const slide = pptx.addSlide();
+    addHeader(slide, "Key Q&A Insights");
+    const items = qaTurns.slice(0, 4).map((turn) => ({
+      text: `Q: ${truncate(turn.q, 90)} → ${truncate(blocksToPlainText(turn.blocks), 150)}`,
+      options: { bullet: true, breakLine: true },
+    }));
+    slide.addText(items, {
+      x: 0.6,
+      y: 1.65,
+      w: 12.1,
+      h: 5.0,
+      fontSize: 13,
+      color: TEXT_DARK,
+      valign: "top",
+    });
+  }
+
+  // Figures Slide (Figures tab)
+  if (figureAnalyses.length > 0 || ast.figures.length > 0) {
+    const slide = pptx.addSlide();
+    const source =
+      figureAnalyses.length > 0
+        ? figureAnalyses.map((f) => ({
+            label: f.label,
+            page: f.page,
+            summary: f.takeaway || f.visionSummary || f.caption,
+          }))
+        : ast.figures.map((f) => ({
+            label: f.label,
+            page: f.page,
+            summary: f.visionSummary || f.caption,
+          }));
+    addHeader(slide, "Key Figures & Visual Takeaways", `${source.length} figures`);
+    const figLines = source.slice(0, 6).map((f) => ({
+      text: `${f.label} (p.${f.page}): ${truncate(f.summary, 180)}`,
+      options: { bullet: true, breakLine: true },
+    }));
+    slide.addText(figLines, {
+      x: 0.6,
+      y: 1.65,
+      w: 12.1,
+      h: 5.0,
+      fontSize: 13,
+      color: TEXT_DARK,
+      valign: "top",
+    });
+  }
+
+  // Practice Derivation Slide (Practice tab)
+  if (exercise) {
+    const slide = pptx.addSlide();
+    addHeader(slide, `Derivation Practice: ${truncate(exercise.title, 55)}`);
+    const items = [
+      { text: `Goal: ${truncate(exercise.goal, 180)}`, options: { bullet: true, breakLine: true } },
+      ...(exercise.steps ?? []).slice(0, 4).map((st) => ({
+        text: `Step ${st.stepNumber}: ${truncate(st.prompt, 150)}`,
+        options: { bullet: true, breakLine: true },
+      })),
+    ];
+    slide.addText(items, {
+      x: 0.6,
+      y: 1.65,
+      w: 12.1,
+      h: 5.0,
+      fontSize: 13,
+      color: TEXT_DARK,
+      valign: "top",
+    });
+  }
+
+  // Notes & Highlights Slide (Notes tab)
+  if (notes.length > 0 || highlights.length > 0) {
+    const slide = pptx.addSlide();
+    addHeader(slide, "Study Notes & Highlights");
+    const items = [
+      ...notes.slice(0, 3).map((n) => `${n.title}: ${truncate(n.content, 160)}`),
+      ...highlights.slice(0, 3).map((h) => `(p.${h.page}) "${truncate(h.quote, 150)}"`),
+    ].map((text) => ({ text, options: { bullet: true, breakLine: true } }));
+    slide.addText(items, {
+      x: 0.6,
+      y: 1.65,
+      w: 12.1,
+      h: 5.0,
+      fontSize: 13,
+      color: TEXT_DARK,
+      valign: "top",
+    });
+  }
+
+  // References Slide (References tab)
+  if (references.length > 0) {
+    const slide = pptx.addSlide();
+    addHeader(slide, "Key References Cited", `${references.length} total references`);
+    const items = references.slice(0, 6).map((r, i) => ({
+      text: `[${i + 1}] ${truncate(r, 175)}`,
+      options: { bullet: false, breakLine: true },
+    }));
+    slide.addText(items, {
+      x: 0.6,
+      y: 1.65,
+      w: 12.1,
+      h: 5.0,
+      fontSize: 11.5,
+      color: TEXT_MUTED,
       valign: "top",
     });
   }
