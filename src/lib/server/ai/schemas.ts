@@ -13,12 +13,12 @@ export const contentBlockSchema = z.discriminatedUnion("type", [
     text: z
       .string()
       .describe(
-        "Plain markdown prose WITHOUT raw LaTeX delimiters ($ or \\(). Put every math symbol or equation in a 'math' block."
+        "Rich Markdown prose supporting inline LaTeX wrapped in single dollar signs $...$ (e.g., $\\nabla_x \\log p_t(x)$). Put standalone or numbered display equations in a 'math' block with display: true. NEVER write raw JSON literals inside text."
       ),
   }),
   z.object({
     type: z.literal("math"),
-    display: z.boolean().describe("true for display block equation, false for inline symbol/expression"),
+    display: z.boolean().describe("true for standalone display block equation, false for inline expression"),
     tex: z.string().describe("Valid KaTeX/LaTeX expression WITHOUT surrounding $ or $$ delimiters"),
   }),
   z.object({
@@ -55,20 +55,48 @@ export const contentBlockSchema = z.discriminatedUnion("type", [
 export type ContentBlock = z.infer<typeof contentBlockSchema>;
 
 export const studyAnswerSchema = z.object({
-  title: z.string().describe("Short headline summarizing the answer"),
+  title: z.string().describe("Clear, informative headline summarizing the answer"),
   blocks: z.array(contentBlockSchema).min(1),
   citations: z.array(citationRefSchema).default([]),
-  followUpSuggestions: z.array(z.string()).max(3).default([]),
+  followUpSuggestions: z
+    .array(z.string())
+    .max(3)
+    .default([])
+    .describe("Up to 3 specific, high-value follow-up questions grounded in this paper"),
 });
 export type StudyAnswer = z.infer<typeof studyAnswerSchema>;
 
 export const summaryAnalysisSchema = z.object({
-  oneLiner: z.string().describe("Single crisp sentence stating the paper's main contribution"),
-  problemStatement: z.array(contentBlockSchema),
-  coreMethod: z.array(contentBlockSchema),
-  keyResults: z.array(contentBlockSchema),
-  limitations: z.array(z.string()),
-  keyTakeaways: z.array(z.string()).min(2).max(6),
+  oneLiner: z
+    .string()
+    .describe("Crisp 1-2 sentence synthesis stating the paper's central scientific or engineering contribution"),
+  contributions: z
+    .array(z.string())
+    .max(6)
+    .optional()
+    .describe("3-5 concrete technical contributions claimed and substantiated by the paper"),
+  problemStatement: z
+    .array(contentBlockSchema)
+    .describe("Substantive multi-paragraph analysis of the research problem, prior bottlenecks, and why existing approaches fall short"),
+  coreMethod: z
+    .array(contentBlockSchema)
+    .describe("Detailed technical walkthrough of the methodology, architecture/formulation, key equations (in display math blocks), and mechanisms"),
+  experimentalSetup: z
+    .array(contentBlockSchema)
+    .optional()
+    .describe("Datasets, experimental apparatus, baselines, hyperparameters, or theoretical proof strategy used to validate the method"),
+  keyResults: z
+    .array(contentBlockSchema)
+    .describe("Thorough quantitative and theoretical findings citing exact metrics, tables, figures, ablations, and comparisons against baselines"),
+  limitations: z
+    .array(z.string())
+    .describe("3-5 explicit or observable limitations, edge cases, and failure modes"),
+  openQuestions: z
+    .array(z.string())
+    .max(5)
+    .optional()
+    .describe("2-4 open questions or natural next directions raised by this work"),
+  keyTakeaways: z.array(z.string()).min(3).max(8),
   citations: z.array(citationRefSchema).default([]),
 });
 export type SummaryAnalysis = z.infer<typeof summaryAnalysisSchema>;
@@ -76,24 +104,30 @@ export type SummaryAnalysis = z.infer<typeof summaryAnalysisSchema>;
 export const preReadingAnalysisSchema = z.object({
   difficulty: z.enum(["introductory", "intermediate", "advanced"]),
   estimatedMinutes: z.number().int().min(5).max(240),
+  overview: z
+    .string()
+    .optional()
+    .describe("Rich 2-paragraph conceptual orientation explaining the big picture and how the paper fits into its broader field"),
   prerequisites: z.array(
     z.object({
       topic: z.string(),
-      whyItMatters: z.string(),
-      quickPrimer: z.string(),
+      whyItMatters: z.string().describe("Specifically where and how this concept appears in the paper"),
+      quickPrimer: z
+        .string()
+        .describe("Thorough 3-5 sentence self-contained primer with intuition and key formula ($...$)"),
     })
   ),
   keyNotation: z.array(
     z.object({
-      symbolTex: z.string(),
-      meaning: z.string(),
+      symbolTex: z.string().describe("Valid LaTeX symbol WITHOUT surrounding $ delimiters"),
+      meaning: z.string().describe("Precise definition, dimensions/units if applicable, and role in the paper"),
     })
   ),
   readingRoadmap: z.array(
     z.object({
       sectionLabel: z.string(),
       sectionId: z.string().optional(),
-      focus: z.string(),
+      focus: z.string().describe("What to look for, which equations/figures matter most, and what can be skimmed vs read closely"),
     })
   ),
 });
@@ -102,27 +136,39 @@ export type PreReadingAnalysis = z.infer<typeof preReadingAnalysisSchema>;
 export const assumptionsAnalysisSchema = z.object({
   explicitAssumptions: z.array(
     z.object({
-      statement: z.string(),
+      statement: z.string().describe("Detailed statement of the assumption as stated in the paper"),
       citation: citationRefSchema.optional(),
-      impactIfViolated: z.string(),
+      impactIfViolated: z
+        .string()
+        .describe("Concrete theoretical or empirical consequence if this assumption fails in practice"),
     })
   ),
   implicitAssumptions: z.array(
     z.object({
-      statement: z.string(),
-      reasoning: z.string(),
+      statement: z.string().describe("Hidden or unstated assumption embedded in the formulation, data, or evaluation"),
+      reasoning: z
+        .string()
+        .describe("Detailed justification showing where this assumption enters and why it matters"),
       severity: z.enum(["low", "medium", "high"]),
     })
   ),
-  methodologicalLimits: z.array(z.string()),
+  methodologicalLimits: z
+    .array(z.string())
+    .describe("Concrete experimental, statistical, or modeling boundaries and threats to validity"),
+  reproducibilityNotes: z
+    .string()
+    .optional()
+    .describe("Assessment of what details, hyperparameters, code, or proofs are provided vs missing for reproduction"),
 });
 export type AssumptionsAnalysis = z.infer<typeof assumptionsAnalysisSchema>;
 
 export const figureAnalysisSchema = z.object({
   title: z.string(),
-  visionSummary: z.string().describe("Concise 2-3 sentence summary of what the figure shows"),
-  variables: z.array(z.string()).describe("Axes, curves, legends, or visual variables shown"),
-  takeaway: z.string().describe("Primary scientific takeaway from this figure"),
+  visionSummary: z
+    .string()
+    .describe("Thorough 3-5 sentence visual summary of what is plotted or depicted across all panels"),
+  variables: z.array(z.string()).describe("All axes (with units), curves, legends, annotations, or architectural components shown"),
+  takeaway: z.string().describe("Primary quantitative/scientific takeaway and how it supports the paper's claim"),
   blocks: z.array(contentBlockSchema).min(1),
   citations: z.array(citationRefSchema).default([]),
 });
@@ -150,7 +196,7 @@ export type PaperEnrichment = z.infer<typeof paperEnrichmentSchema>;
 export const derivationStepSchema = z.object({
   stepNumber: z.number().int().min(1),
   prompt: z.string().describe("What the student should show or compute in this step"),
-  hint: z.string().describe("A concise nudge without giving away the full derivation"),
+  hint: z.string().describe("A substantive nudge without giving away the full derivation"),
   solutionBlocks: z.array(contentBlockSchema).min(1),
 });
 
@@ -183,4 +229,3 @@ export const multiPaperAnswerSchema = z.object({
   followUpSuggestions: z.array(z.string()).max(3).default([]),
 });
 export type MultiPaperAnswer = z.infer<typeof multiPaperAnswerSchema>;
-

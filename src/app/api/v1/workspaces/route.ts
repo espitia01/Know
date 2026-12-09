@@ -41,12 +41,16 @@ export async function POST(req: Request) {
     const body = await parseJsonBody(req, createWorkspaceSchema);
     const db = getAdminDb();
 
-    // Verify all referenced papers belong to the authenticated user
+    // Batch-verify all referenced papers belong to the authenticated user (no N+1)
+    const uniqueIds = Array.from(new Set(body.paperIds));
     const validPaperIds: string[] = [];
-    for (const pid of Array.from(new Set(body.paperIds))) {
-      const snap = await db.collection("papers").doc(pid).get();
-      if (snap.exists && snap.data()?.uid === auth.uid) {
-        validPaperIds.push(pid);
+    if (uniqueIds.length > 0) {
+      const refs = uniqueIds.map((pid) => db.collection("papers").doc(pid));
+      const snaps = await db.getAll(...refs);
+      for (const snap of snaps) {
+        if (snap.exists && snap.data()?.uid === auth.uid) {
+          validPaperIds.push(snap.id);
+        }
       }
     }
 

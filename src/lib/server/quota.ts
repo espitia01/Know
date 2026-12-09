@@ -217,3 +217,43 @@ export async function checkAnonymousIpRateLimit(
     );
   });
 }
+
+/**
+ * Atomic per-user fixed-window rate limiter for high-cost / billing endpoints
+ * (checkout, portal, exports, uploads) backed by the server-only `rateLimits` collection.
+ */
+export async function enforceUserRateLimit(params: {
+  uid: string;
+  bucket: string;
+  maxPerWindow: number;
+  windowMs: number;
+}): Promise<void> {
+  const now = Date.now();
+  const windowId = Math.floor(now / params.windowMs);
+  const key = `rl_${params.bucket}_${params.uid}_${windowId}`;
+  const db = getAdminDb();
+  const ref = db.collection("rateLimits").doc(key);
+
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const count = snap.exists ? Number(snap.data()?.count ?? 0) : 0;
+    if (count >= params.maxPerWindow) {
+      throw new ApiHttpError(
+        429,
+        "rate_limited",
+        "Too many requests. Please wait a moment and try again.",
+        { bucket: params.bucket, limit: params.maxPerWindow }
+      );
+    }
+    tx.set(
+      ref,
+      {
+        count: count + 1,
+        updatedAt: FieldValue.serverTimestamp(),
+        expiresAt: (windowId + 1) * params.windowMs + 60_000,
+      },
+      { merge: true }
+    );
+  });
+}
+

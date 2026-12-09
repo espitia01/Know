@@ -9,17 +9,75 @@ import { getLanguageModel, embedDocuments } from "@/lib/server/ai/models";
 import { paperEnrichmentSchema } from "@/lib/server/ai/schemas";
 import { invalidateAstCache } from "@/lib/server/context/loader";
 
-function decodeBase64Image(raw: string): Buffer {
+export function decodeBase64Image(raw: string): Buffer {
   const clean = raw.includes(",") ? raw.split(",", 2)[1] : raw;
   return Buffer.from(clean.trim(), "base64");
+}
+
+export function detectImageMimeAndExt(
+  buf: Buffer,
+  hintFilename?: string
+): { mimeType: string; ext: string } {
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { mimeType: "image/jpeg", ext: "jpg" };
+  }
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47
+  ) {
+    return { mimeType: "image/png", ext: "png" };
+  }
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buf.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return { mimeType: "image/webp", ext: "webp" };
+  }
+  if (buf.length >= 6 && buf.subarray(0, 3).toString("ascii") === "GIF") {
+    return { mimeType: "image/gif", ext: "gif" };
+  }
+  const lower = (hintFilename || "").toLowerCase();
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+    return { mimeType: "image/jpeg", ext: "jpg" };
+  }
+  if (lower.endsWith(".webp")) {
+    return { mimeType: "image/webp", ext: "webp" };
+  }
+  return { mimeType: "image/png", ext: "png" };
+}
+
+function resolveDatalabImage(
+  images: Record<string, string>,
+  imageKey: string
+): string | undefined {
+  if (images[imageKey]) return images[imageKey];
+  const stripped = imageKey.replace(/^\.\//, "");
+  if (images[stripped]) return images[stripped];
+  try {
+    const decoded = decodeURIComponent(stripped);
+    if (images[decoded]) return images[decoded];
+  } catch {
+    // ignore malformed URI encoding
+  }
+  const base = stripped.split("/").pop()?.toLowerCase();
+  if (!base) return undefined;
+  for (const [k, v] of Object.entries(images)) {
+    const kBase = k.replace(/^\.\//, "").split("/").pop()?.toLowerCase();
+    if (kBase === base) return v;
+  }
+  return undefined;
 }
 
 /**
  * Full paper ingestion pipeline:
  * 1. Datalab Marker fast-mode OCR (`use_llm: false`) -> markdown + JSON + cropped figures
- * 2. Build Canonical PaperAST & upload figures + ast.json + paper.md to Firebase Storage
- * 3. Fast front-matter & notation glossary extraction (`qwen3.8-flash`)
- * 4. Section-aware chunking + Alibaba `text-embedding-v4` indexing into Firestore
+ * 2. Build Canonical PaperAST & upload figures (MIME-detected, bounded concurrency) + ast.json + paper.md
+ * 3. Fast front-matter & notation glossary extraction
+ * 4. Section-aware chunking + vector embedding indexing into Firestore
  * 5. Mark paper `ready` (figure vision enrichment stays lazy on demand!)
  */
 export async function runPaperIngestion(params: {
@@ -102,31 +160,49 @@ export async function runPaperIngestion(params: {
       }
     }
 
-    // Upload extracted figures to Firebase Storage & rewrite markdown image links
+    // Upload extracted figures in bounded concurrency (5 at a time) & rewrite markdown image links
     const images = datalabOutput.images || {};
-    let rewrittenMarkdown = ast.fullMarkdown;
-    const figureDocsBatch = db.batch();
+    const UPLOAD_CONCURRENCY = 5;
+    for (let i = 0; i < ast.figures.length; i += UPLOAD_CONCURRENCY) {
+      const slice = ast.figures.slice(i, i + UPLOAD_CONCURRENCY);
+      await Promise.all(
+        slice.map(async (fig) => {
+          const rawB64 = resolveDatalabImage(images, fig.imageKey);
+          if (!rawB64) return;
+          try {
+            const imgBuf = decodeBase64Image(rawB64);
+            if (imgBuf.length === 0) return;
+            const { mimeType, ext } = detectImageMimeAndExt(imgBuf, fig.imageKey);
+            const figPath = `users/${params.uid}/papers/${params.paperId}/figures/${fig.id}.${ext}`;
+            await bucket.file(figPath).save(imgBuf, {
+              contentType: mimeType,
+              resumable: false,
+            });
+            fig.storagePath = figPath;
+            fig.mimeType = mimeType;
+          } catch (imgErr) {
+            console.warn(`[ingest] failed saving figure ${fig.id}:`, imgErr);
+          }
+        })
+      );
+    }
 
+    let rewrittenMarkdown = ast.fullMarkdown;
+    const rewriteImageRefs = (text: string, imageKey: string, figId: string): string =>
+      text
+        .replaceAll(`](./${imageKey})`, `](know-figure://${figId})`)
+        .replaceAll(`](${imageKey})`, `](know-figure://${figId})`)
+        .replaceAll(`src="./${imageKey}"`, `src="know-figure://${figId}"`)
+        .replaceAll(`src="${imageKey}"`, `src="know-figure://${figId}"`);
+
+    const figureDocsBatch = db.batch();
     for (const fig of ast.figures) {
-      const rawB64 = images[fig.imageKey];
-      const figPath = `users/${params.uid}/papers/${params.paperId}/figures/${fig.id}.png`;
-      if (rawB64) {
-        try {
-          const imgBuf = decodeBase64Image(rawB64);
-          await bucket.file(figPath).save(imgBuf, {
-            contentType: "image/png",
-            resumable: false,
-          });
-          fig.storagePath = figPath;
-        } catch (imgErr) {
-          console.warn(`[ingest] failed saving figure ${fig.id}:`, imgErr);
+      rewrittenMarkdown = rewriteImageRefs(rewrittenMarkdown, fig.imageKey, fig.id);
+      for (const sec of ast.sections) {
+        if (sec.markdown.includes(fig.imageKey)) {
+          sec.markdown = rewriteImageRefs(sec.markdown, fig.imageKey, fig.id);
         }
       }
-
-      // Rewrite relative markdown image refs to stable internal figure tokens
-      rewrittenMarkdown = rewrittenMarkdown
-        .replaceAll(`](./${fig.imageKey})`, `](know-figure://${fig.id})`)
-        .replaceAll(`](${fig.imageKey})`, `](know-figure://${fig.id})`);
 
       figureDocsBatch.set(paperRef.collection("figures").doc(fig.id), {
         uid: params.uid,
@@ -136,6 +212,7 @@ export async function runPaperIngestion(params: {
         bbox: fig.bbox,
         caption: fig.caption,
         storagePath: fig.storagePath ?? null,
+        mimeType: fig.mimeType ?? null,
         visionStatus: "idle",
         visionSummary: null,
         variables: [],

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { verifyRequestAuth } from "@/lib/server/auth";
 import { ApiHttpError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/server/http";
+import { enforceUserRateLimit } from "@/lib/server/quota";
 import { createCheckoutSession } from "@/lib/server/stripe";
 
 export const runtime = "nodejs";
@@ -23,6 +24,13 @@ export async function POST(req: Request) {
         "Create a free account before upgrading to a paid plan."
       );
     }
+
+    await enforceUserRateLimit({
+      uid: auth.uid,
+      bucket: "billing_checkout",
+      maxPerWindow: 10,
+      windowMs: 10 * 60 * 1000,
+    });
 
     const body = await parseJsonBody(req, checkoutSchema);
     const result = await createCheckoutSession({

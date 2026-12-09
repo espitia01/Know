@@ -12,7 +12,11 @@ import {
   jsonOk,
   parseJsonBody,
 } from "@/lib/server/http";
-import { assertPaperCap, checkAnonymousIpRateLimit } from "@/lib/server/quota";
+import {
+  assertPaperCap,
+  checkAnonymousIpRateLimit,
+  enforceUserRateLimit,
+} from "@/lib/server/quota";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,6 +54,13 @@ export async function POST(req: Request) {
 
     if (auth.isAnonymous) {
       await checkAnonymousIpRateLimit(extractClientIp(req), 3);
+    } else {
+      await enforceUserRateLimit({
+        uid: auth.uid,
+        bucket: "upload_url",
+        maxPerWindow: 20,
+        windowMs: 60 * 60 * 1000,
+      });
     }
 
     const paperId = `pap_${nanoid(12)}`;

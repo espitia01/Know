@@ -3,7 +3,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { verifyRequestAuth } from "@/lib/server/auth";
 import { loadOwnedPaper, loadPaperAst } from "@/lib/server/context/loader";
 import { handleRouteError, parseJsonBody } from "@/lib/server/http";
-import { assertFeatureAccess } from "@/lib/server/quota";
+import { assertFeatureAccess, enforceUserRateLimit } from "@/lib/server/quota";
 import { buildLatexExport } from "@/lib/server/exports/latex";
 import { buildMarkdownExport, buildPrintableHtmlExport } from "@/lib/server/exports/markdown";
 import { buildPptxExport } from "@/lib/server/exports/pptx";
@@ -77,6 +77,13 @@ export async function POST(
     if (body.format === "pptx") assertFeatureAccess(auth.tier, "export_pptx");
     else if (body.format === "latex") assertFeatureAccess(auth.tier, "export_latex");
     else if (body.format === "bibtex") assertFeatureAccess(auth.tier, "bibtex");
+
+    await enforceUserRateLimit({
+      uid: auth.uid,
+      bucket: "paper_export",
+      maxPerWindow: 30,
+      windowMs: 10 * 60 * 1000,
+    });
 
     const paper = await loadOwnedPaper(paperId, auth.uid);
     const ast = await loadPaperAst(paper);
@@ -163,16 +170,45 @@ export async function POST(
       figureCache.set(d.id, d.data());
     }
 
+    // Download up to 6 cropped figure images (bounded to 2 MB each) for PPTX & Printable HTML
+    const shouldEmbedImages = body.format === "pptx" || body.format === "html";
+    const figureDataUris = new Map<string, string>();
+    if (shouldEmbedImages && ast.figures.length > 0) {
+      const { getAdminStorage } = await import("@/lib/firebase/admin");
+      const bucket = getAdminStorage().bucket();
+      await Promise.all(
+        ast.figures.slice(0, 6).map(async (fig) => {
+          if (!fig.storagePath) return;
+          try {
+            const [imgBytes] = await bucket.file(fig.storagePath).download();
+            if (imgBytes.length === 0 || imgBytes.length > 2 * 1024 * 1024) return;
+            const mime =
+              fig.mimeType ||
+              (imgBytes.length >= 3 && imgBytes[0] === 0xff && imgBytes[1] === 0xd8
+                ? "image/jpeg"
+                : imgBytes.length >= 12 && imgBytes.subarray(8, 12).toString("ascii") === "WEBP"
+                  ? "image/webp"
+                  : "image/png");
+            figureDataUris.set(fig.id, `data:${mime};base64,${imgBytes.toString("base64")}`);
+          } catch {
+            // Non-fatal: fall back to caption/text-only figure export
+          }
+        })
+      );
+    }
+
     const figureAnalyses: ExportFigureAnalysis[] = [];
     for (const fig of ast.figures) {
       const cached = figureCache.get(fig.id);
       const threadBlocks = figureThreadBlocks.get(fig.id);
-      if (!cached && !threadBlocks) continue;
+      const imageDataUri = figureDataUris.get(fig.id);
+      if (!cached && !threadBlocks && !imageDataUri) continue;
       figureAnalyses.push({
         id: fig.id,
         label: fig.label,
         page: fig.page,
         caption: fig.caption,
+        imageDataUri,
         takeaway: typeof cached?.takeaway === "string" ? cached.takeaway : undefined,
         visionSummary:
           typeof cached?.visionSummary === "string" ? cached.visionSummary : undefined,

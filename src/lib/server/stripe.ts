@@ -110,10 +110,13 @@ export async function createCheckoutSession(params: {
 
   let customerId = params.existingCustomerId;
   if (!customerId) {
-    const customer = await stripe.customers.create({
-      email: params.email ?? undefined,
-      metadata: { firebaseUid: params.uid },
-    });
+    const customer = await stripe.customers.create(
+      {
+        email: params.email ?? undefined,
+        metadata: { firebaseUid: params.uid },
+      },
+      { idempotencyKey: `know_customer_${params.uid}` }
+    );
     customerId = customer.id;
     await getAdminDb().collection("users").doc(params.uid).set(
       {
@@ -124,27 +127,31 @@ export async function createCheckoutSession(params: {
     );
   }
 
-  const session = await stripe.checkout.sessions.create({
-    customer: customerId,
-    mode: "subscription",
-    line_items: [{ price: priceId, quantity: 1 }],
-    allow_promotion_codes: true,
-    client_reference_id: params.uid,
-    success_url: successUrl,
-    cancel_url: cancelUrl,
-    metadata: {
-      firebaseUid: params.uid,
-      tier: params.tier,
-      interval: params.interval,
-    },
-    subscription_data: {
+  const minuteBucket = Math.floor(Date.now() / 60_000);
+  const session = await stripe.checkout.sessions.create(
+    {
+      customer: customerId,
+      mode: "subscription",
+      line_items: [{ price: priceId, quantity: 1 }],
+      allow_promotion_codes: true,
+      client_reference_id: params.uid,
+      success_url: successUrl,
+      cancel_url: cancelUrl,
       metadata: {
         firebaseUid: params.uid,
         tier: params.tier,
         interval: params.interval,
       },
+      subscription_data: {
+        metadata: {
+          firebaseUid: params.uid,
+          tier: params.tier,
+          interval: params.interval,
+        },
+      },
     },
-  });
+    { idempotencyKey: `know_checkout_${params.uid}_${params.tier}_${params.interval}_${minuteBucket}` }
+  );
 
   if (!session.url) {
     throw new ApiHttpError(502, "stripe_session_error", "Stripe did not return a checkout URL.");
@@ -199,21 +206,45 @@ async function syncUserSubscriptionState(params: {
   subscriptionStatus: string | null;
   currentPeriodEnd: number | null;
   cancelAtPeriodEnd: boolean;
-}): Promise<void> {
+  eventCreated?: number;
+}): Promise<boolean> {
   const db = getAdminDb();
-  await db.collection("users").doc(params.uid).set(
-    {
-      tier: params.tier,
-      stripeCustomerId: params.stripeCustomerId,
-      stripeSubscriptionId: params.stripeSubscriptionId,
-      billingInterval: params.billingInterval,
-      subscriptionStatus: params.subscriptionStatus,
-      currentPeriodEnd: params.currentPeriodEnd,
-      cancelAtPeriodEnd: params.cancelAtPeriodEnd,
-      updatedAt: FieldValue.serverTimestamp(),
-    },
-    { merge: true }
-  );
+  const userRef = db.collection("users").doc(params.uid);
+
+  // Guard against out-of-order Stripe webhook delivery using event.created timestamp
+  const applied = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(userRef);
+    const prevCreated = snap.exists ? Number(snap.data()?.lastStripeEventCreated ?? 0) : 0;
+    if (
+      typeof params.eventCreated === "number" &&
+      params.eventCreated > 0 &&
+      prevCreated > 0 &&
+      params.eventCreated < prevCreated
+    ) {
+      return false;
+    }
+
+    tx.set(
+      userRef,
+      {
+        tier: params.tier,
+        stripeCustomerId: params.stripeCustomerId,
+        stripeSubscriptionId: params.stripeSubscriptionId,
+        billingInterval: params.billingInterval,
+        subscriptionStatus: params.subscriptionStatus,
+        currentPeriodEnd: params.currentPeriodEnd,
+        cancelAtPeriodEnd: params.cancelAtPeriodEnd,
+        ...(typeof params.eventCreated === "number" && params.eventCreated > 0
+          ? { lastStripeEventCreated: params.eventCreated }
+          : {}),
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+    return true;
+  });
+
+  if (!applied) return false;
 
   // Sync Firebase Auth custom claims so clients/rules see tier updates quickly.
   try {
@@ -221,6 +252,8 @@ async function syncUserSubscriptionState(params: {
   } catch {
     // Non-fatal in unit tests where Auth user may not exist for synthetic UIDs.
   }
+
+  return true;
 }
 
 function extractSubscriptionPeriodEnd(sub: Stripe.Subscription): number | null {
@@ -232,132 +265,189 @@ function extractSubscriptionPeriodEnd(sub: Stripe.Subscription): number | null {
   return typeof itemEnd === "number" && itemEnd > 0 ? itemEnd : null;
 }
 
+const STALE_PROCESSING_MS = 2 * 60 * 1000;
+
 /**
- * Idempotent Stripe webhook processor.
- * Uses a Firestore transaction on `stripeEvents/{eventId}` so duplicate deliveries
- * are ignored safely and failed deliveries can be retried by Stripe.
+ * Concurrency-safe, idempotent Stripe webhook processor.
+ * Atomically claims `stripeEvents/{eventId}` inside a Firestore transaction BEFORE
+ * mutating user billing state so concurrent duplicate deliveries cannot double-execute,
+ * releases the claim on transient failure so Stripe retries cleanly, and guards against
+ * out-of-order webhook timestamps.
  */
 export async function processStripeWebhookEvent(
   event: Stripe.Event
-): Promise<{ duplicate: boolean; handled: boolean }> {
+): Promise<{ duplicate: boolean; handled: boolean; staleSkipped?: boolean }> {
   const db = getAdminDb();
   const eventRef = db.collection("stripeEvents").doc(event.id);
+  const now = Date.now();
 
-  // Claim idempotency check (non-locking read first; mark processed only after handler succeeds)
-  const existing = await eventRef.get();
-  if (existing.exists) {
+  // Atomically claim the event ID BEFORE running side effects
+  const claimed = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(eventRef);
+    if (snap.exists) {
+      const data = snap.data();
+      // Legacy records without status or completed records are strictly duplicates
+      if (!data?.status || data.status === "completed") {
+        return false;
+      }
+      // If another worker is actively processing within the last 2 minutes, skip duplicate
+      if (data.status === "processing" && now - Number(data.startedAt ?? 0) < STALE_PROCESSING_MS) {
+        return false;
+      }
+    }
+    tx.set(eventRef, {
+      type: event.type,
+      status: "processing",
+      startedAt: now,
+      created: event.created ?? null,
+    });
+    return true;
+  });
+
+  if (!claimed) {
     return { duplicate: true, handled: false };
   }
 
   let handled = true;
+  let staleSkipped = false;
   let customerId: string | null = null;
+  const eventCreated = typeof event.created === "number" ? event.created : undefined;
 
-  if (event.type === "checkout.session.completed") {
-    const session = event.data.object as Stripe.Checkout.Session;
-    customerId = typeof session.customer === "string" ? session.customer : session.customer?.id ?? null;
-    const subscriptionId =
-      typeof session.subscription === "string"
-        ? session.subscription
-        : session.subscription?.id ?? null;
-    const uid =
-      session.metadata?.firebaseUid ||
-      session.client_reference_id ||
-      (customerId ? await findUidByCustomerId(customerId) : null);
+  try {
+    if (event.type === "checkout.session.completed") {
+      const session = event.data.object as Stripe.Checkout.Session;
+      customerId =
+        typeof session.customer === "string" ? session.customer : session.customer?.id ?? null;
+      const subscriptionId =
+        typeof session.subscription === "string"
+          ? session.subscription
+          : session.subscription?.id ?? null;
+      const uid =
+        session.metadata?.firebaseUid ||
+        session.client_reference_id ||
+        (customerId ? await findUidByCustomerId(customerId) : null);
 
-    if (uid) {
-      const tier = normalizePlanTier(session.metadata?.tier);
-      const interval: BillingInterval =
-        session.metadata?.interval === "year" ? "year" : "month";
-      await syncUserSubscriptionState({
-        uid,
-        tier: tier === "free" ? "scholar" : tier,
-        stripeCustomerId: customerId,
-        stripeSubscriptionId: subscriptionId,
-        billingInterval: interval,
-        subscriptionStatus: "active",
-        currentPeriodEnd: null,
-        cancelAtPeriodEnd: false,
-      });
+      if (uid) {
+        const tier = normalizePlanTier(session.metadata?.tier);
+        const interval: BillingInterval =
+          session.metadata?.interval === "year" ? "year" : "month";
+        const applied = await syncUserSubscriptionState({
+          uid,
+          tier: tier === "free" ? "scholar" : tier,
+          stripeCustomerId: customerId,
+          stripeSubscriptionId: subscriptionId,
+          billingInterval: interval,
+          subscriptionStatus: "active",
+          currentPeriodEnd: null,
+          cancelAtPeriodEnd: false,
+          eventCreated,
+        });
+        if (!applied) staleSkipped = true;
+      }
+    } else if (
+      event.type === "customer.subscription.created" ||
+      event.type === "customer.subscription.updated"
+    ) {
+      const sub = event.data.object as Stripe.Subscription;
+      customerId = typeof sub.customer === "string" ? sub.customer : sub.customer?.id ?? null;
+      const uid =
+        sub.metadata?.firebaseUid || (customerId ? await findUidByCustomerId(customerId) : null);
+
+      if (uid) {
+        const priceId = sub.items?.data?.[0]?.price?.id;
+        const mapped = resolvePlanFromPriceId(priceId);
+        const activeStatuses = new Set(["active", "trialing", "past_due"]);
+        const isLive = activeStatuses.has(sub.status);
+        const fallbackTier = normalizePlanTier(sub.metadata?.tier);
+        const nextTier: PlanTier = isLive
+          ? (mapped?.tier ?? (fallbackTier !== "free" ? fallbackTier : "scholar"))
+          : "free";
+        const interval: BillingInterval | null =
+          mapped?.interval ??
+          (sub.items?.data?.[0]?.price?.recurring?.interval === "year" ? "year" : "month");
+
+        const applied = await syncUserSubscriptionState({
+          uid,
+          tier: nextTier,
+          stripeCustomerId: customerId,
+          stripeSubscriptionId: sub.id,
+          billingInterval: isLive ? interval : null,
+          subscriptionStatus: sub.status,
+          currentPeriodEnd: extractSubscriptionPeriodEnd(sub),
+          cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
+          eventCreated,
+        });
+        if (!applied) staleSkipped = true;
+      }
+    } else if (event.type === "customer.subscription.deleted") {
+      const sub = event.data.object as Stripe.Subscription;
+      customerId = typeof sub.customer === "string" ? sub.customer : sub.customer?.id ?? null;
+      const uid =
+        sub.metadata?.firebaseUid || (customerId ? await findUidByCustomerId(customerId) : null);
+
+      if (uid) {
+        const applied = await syncUserSubscriptionState({
+          uid,
+          tier: "free",
+          stripeCustomerId: customerId,
+          stripeSubscriptionId: null,
+          billingInterval: null,
+          subscriptionStatus: "canceled",
+          currentPeriodEnd: extractSubscriptionPeriodEnd(sub),
+          cancelAtPeriodEnd: false,
+          eventCreated,
+        });
+        if (!applied) staleSkipped = true;
+      }
+    } else if (event.type === "invoice.payment_failed") {
+      const invoice = event.data.object as Stripe.Invoice;
+      customerId = typeof invoice.customer === "string" ? invoice.customer : null;
+      const uid = customerId ? await findUidByCustomerId(customerId) : null;
+      if (uid) {
+        await db.collection("users").doc(uid).set(
+          {
+            subscriptionStatus: "past_due",
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
+    } else if (event.type === "invoice.payment_succeeded") {
+      const invoice = event.data.object as Stripe.Invoice;
+      customerId = typeof invoice.customer === "string" ? invoice.customer : null;
+      const uid = customerId ? await findUidByCustomerId(customerId) : null;
+      if (uid) {
+        const userRef = db.collection("users").doc(uid);
+        await db.runTransaction(async (tx) => {
+          const snap = await tx.get(userRef);
+          if (snap.exists && snap.data()?.subscriptionStatus === "past_due") {
+            tx.update(userRef, {
+              subscriptionStatus: "active",
+              updatedAt: FieldValue.serverTimestamp(),
+            });
+          }
+        });
+      }
+    } else {
+      handled = false;
     }
-  } else if (
-    event.type === "customer.subscription.created" ||
-    event.type === "customer.subscription.updated"
-  ) {
-    const sub = event.data.object as Stripe.Subscription;
-    customerId = typeof sub.customer === "string" ? sub.customer : sub.customer?.id ?? null;
-    const uid =
-      sub.metadata?.firebaseUid || (customerId ? await findUidByCustomerId(customerId) : null);
 
-    if (uid) {
-      const priceId = sub.items?.data?.[0]?.price?.id;
-      const mapped = resolvePlanFromPriceId(priceId);
-      const activeStatuses = new Set(["active", "trialing", "past_due"]);
-      const isLive = activeStatuses.has(sub.status);
-      const fallbackTier = normalizePlanTier(sub.metadata?.tier);
-      const nextTier: PlanTier = isLive
-        ? (mapped?.tier ?? (fallbackTier !== "free" ? fallbackTier : "scholar"))
-        : "free";
-      const interval: BillingInterval | null =
-        mapped?.interval ??
-        (sub.items?.data?.[0]?.price?.recurring?.interval === "year" ? "year" : "month");
-
-      await syncUserSubscriptionState({
-        uid,
-        tier: nextTier,
-        stripeCustomerId: customerId,
-        stripeSubscriptionId: sub.id,
-        billingInterval: isLive ? interval : null,
-        subscriptionStatus: sub.status,
-        currentPeriodEnd: extractSubscriptionPeriodEnd(sub),
-        cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
-      });
-    }
-  } else if (event.type === "customer.subscription.deleted") {
-    const sub = event.data.object as Stripe.Subscription;
-    customerId = typeof sub.customer === "string" ? sub.customer : sub.customer?.id ?? null;
-    const uid =
-      sub.metadata?.firebaseUid || (customerId ? await findUidByCustomerId(customerId) : null);
-
-    if (uid) {
-      await syncUserSubscriptionState({
-        uid,
-        tier: "free",
-        stripeCustomerId: customerId,
-        stripeSubscriptionId: null,
-        billingInterval: null,
-        subscriptionStatus: "canceled",
-        currentPeriodEnd: extractSubscriptionPeriodEnd(sub),
-        cancelAtPeriodEnd: false,
-      });
-    }
-  } else if (event.type === "invoice.payment_failed") {
-    const invoice = event.data.object as Stripe.Invoice;
-    customerId = typeof invoice.customer === "string" ? invoice.customer : null;
-    const uid = customerId ? await findUidByCustomerId(customerId) : null;
-    if (uid) {
-      await db.collection("users").doc(uid).set(
-        {
-          subscriptionStatus: "past_due",
-          updatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true }
-      );
-    }
-  } else {
-    handled = false;
-  }
-
-  // Record idempotency marker atomically after successful state write
-  await db.runTransaction(async (tx) => {
-    const snap = await tx.get(eventRef);
-    if (!snap.exists) {
-      tx.set(eventRef, {
+    await eventRef.set(
+      {
         type: event.type,
+        status: "completed",
         customerId,
+        handled,
+        staleSkipped,
         processedAt: FieldValue.serverTimestamp(),
-      });
-    }
-  });
+      },
+      { merge: true }
+    );
 
-  return { duplicate: false, handled };
+    return { duplicate: false, handled, ...(staleSkipped ? { staleSkipped } : {}) };
+  } catch (err) {
+    // Release claim so Stripe can safely retry on transient failures
+    await eventRef.delete().catch(() => undefined);
+    throw err;
+  }
 }

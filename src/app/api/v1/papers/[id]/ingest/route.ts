@@ -6,7 +6,7 @@ import { TIERS } from "@/lib/billing/tiers";
 import { getServerEnv } from "@/lib/env";
 import { verifyRequestAuth } from "@/lib/server/auth";
 import { loadOwnedPaper } from "@/lib/server/context/loader";
-import { ApiHttpError, handleRouteError, jsonOk } from "@/lib/server/http";
+import { ApiHttpError, handleRouteError, hasPdfMagicHeader, jsonOk } from "@/lib/server/http";
 import { runPaperIngestion } from "@/lib/server/ingest";
 
 export const runtime = "nodejs";
@@ -53,8 +53,11 @@ export async function POST(
       );
     }
 
-    // Verify actual PDF structure and enforce tier page limit server-side
+    // Verify actual PDF magic header, size bound, and tier page limit server-side
     const [pdfBytes] = await file.download();
+    if (pdfBytes.length === 0 || pdfBytes.length > 50 * 1024 * 1024 || !hasPdfMagicHeader(pdfBytes)) {
+      throw new ApiHttpError(400, "invalid_pdf", "Uploaded file is not a valid PDF document.");
+    }
     let pageCount = 1;
     try {
       const pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });

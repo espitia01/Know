@@ -37,12 +37,18 @@ beforeEach(async () => {
       title: "Alice Paper",
       status: "ready",
     });
+    await setDoc(doc(db, "papers/pap_alice/chunks/chunk_0"), { uid: "alice", text: "secret" });
+    await setDoc(doc(db, "papers/pap_alice/notes/note_1"), { uid: "alice", title: "My Note" });
+    await setDoc(doc(db, "papers/pap_alice/highlights/hl_1"), { uid: "alice", quote: "Quote" });
     await setDoc(doc(db, "workspaces/ws_alice"), {
       uid: "alice",
       name: "Diffusion Review",
       paperIds: ["pap_alice"],
     });
+    await setDoc(doc(db, "workspaces/ws_alice/threads/thr_1"), { uid: "alice", title: "Compare" });
     await setDoc(doc(db, "stripeEvents/evt_1"), { type: "checkout.session.completed" });
+    await setDoc(doc(db, "rateLimits/rl_1"), { count: 5 });
+    await setDoc(doc(db, "feedback/fb_1"), { uid: "alice", message: "Great app" });
   });
 });
 
@@ -51,21 +57,34 @@ afterAll(async () => {
 });
 
 describe("Firestore Security Rules", () => {
-  it("allows owners to read their own profile, usage, papers, and workspaces", async () => {
+  it("allows owners to read their own profile, usage, papers, notes, highlights, and workspaces", async () => {
     const aliceDb = testEnv.authenticatedContext("alice").firestore();
     await assertSucceeds(getDoc(doc(aliceDb, "users/alice")));
     await assertSucceeds(getDoc(doc(aliceDb, "users/alice/usage/2026-12-07")));
     await assertSucceeds(getDoc(doc(aliceDb, "papers/pap_alice")));
+    await assertSucceeds(getDoc(doc(aliceDb, "papers/pap_alice/notes/note_1")));
+    await assertSucceeds(getDoc(doc(aliceDb, "papers/pap_alice/highlights/hl_1")));
     await assertSucceeds(getDoc(doc(aliceDb, "workspaces/ws_alice")));
+    await assertSucceeds(getDoc(doc(aliceDb, "workspaces/ws_alice/threads/thr_1")));
   });
 
-  it("blocks cross-user reads and unauthenticated access", async () => {
+  it("blocks cross-user reads, unauthenticated access, and server-only collections", async () => {
+    const aliceDb = testEnv.authenticatedContext("alice").firestore();
     const bobDb = testEnv.authenticatedContext("bob").firestore();
     const anonDb = testEnv.unauthenticatedContext().firestore();
 
+    // Server-only operational collections blocked even for owners
+    await assertFails(getDoc(doc(aliceDb, "papers/pap_alice/chunks/chunk_0")));
+    await assertFails(getDoc(doc(aliceDb, "rateLimits/rl_1")));
+    await assertFails(getDoc(doc(aliceDb, "feedback/fb_1")));
+
+    // Cross-tenant isolation
     await assertFails(getDoc(doc(bobDb, "users/alice")));
     await assertFails(getDoc(doc(bobDb, "papers/pap_alice")));
+    await assertFails(getDoc(doc(bobDb, "papers/pap_alice/notes/note_1")));
+    await assertFails(getDoc(doc(bobDb, "papers/pap_alice/highlights/hl_1")));
     await assertFails(getDoc(doc(bobDb, "workspaces/ws_alice")));
+    await assertFails(getDoc(doc(bobDb, "workspaces/ws_alice/threads/thr_1")));
     await assertFails(getDoc(doc(anonDb, "papers/pap_alice")));
     await assertFails(getDoc(doc(bobDb, "stripeEvents/evt_1")));
   });
@@ -78,7 +97,9 @@ describe("Firestore Security Rules", () => {
       setDoc(doc(aliceDb, "users/alice/usage/2026-12-07"), { totalCalls: 0 })
     );
     await assertFails(updateDoc(doc(aliceDb, "papers/pap_alice"), { status: "ready" }));
+    await assertFails(setDoc(doc(aliceDb, "papers/pap_alice/notes/note_2"), { title: "Bypass" }));
     await assertFails(updateDoc(doc(aliceDb, "workspaces/ws_alice"), { name: "Hacked" }));
     await assertFails(setDoc(doc(aliceDb, "stripeEvents/evt_forged"), { type: "fake" }));
+    await assertFails(setDoc(doc(aliceDb, "rateLimits/rl_1"), { count: 0 }));
   });
 });

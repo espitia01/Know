@@ -123,3 +123,28 @@ export function isSameOriginRedirectUrl(
   }
 }
 
+const SAFE_DOC_ID_RE = /^[a-zA-Z0-9_-]{3,128}$/;
+
+/**
+ * Validates that a route document ID parameter is a clean Firestore document ID
+ * with no path traversal segments or control characters.
+ */
+export function assertSafeDocId(rawId: string, fieldName = "id"): string {
+  const id = (rawId || "").trim();
+  if (!SAFE_DOC_ID_RE.test(id)) {
+    throw new ApiHttpError(400, "invalid_id", `Invalid ${fieldName} format.`);
+  }
+  return id;
+}
+
+/**
+ * Verifies the uploaded binary starts with a standard PDF header (`%PDF-`)
+ * within the first 1024 bytes (per PDF 1.7 spec).
+ */
+export function hasPdfMagicHeader(buf: Buffer): boolean {
+  if (!buf || buf.length < 5) return false;
+  const head = buf.subarray(0, Math.min(buf.length, 1024)).toString("latin1");
+  return head.includes("%PDF-");
+}
+
+

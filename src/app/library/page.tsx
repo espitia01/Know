@@ -49,10 +49,20 @@ export default function LibraryPage() {
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   const [sidebarTab, setSidebarTab] = useState<"folders" | "workspaces">("folders");
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
-  const [customFolders, setCustomFolders] = useState<string[]>([]);
+  const [customFolders, setCustomFolders] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = window.localStorage.getItem("know-custom-folders:v1");
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
   const [deleteFolderConfirm, setDeleteFolderConfirm] = useState<string | null>(null);
+  const [confirmDeletePaperId, setConfirmDeletePaperId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [selectedPapers, setSelectedPapers] = useState<Set<string>>(new Set());
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
@@ -67,6 +77,14 @@ export default function LibraryPage() {
     count: number;
   }>({ open: false, bibtex: "", label: "", count: 0 });
   const dragPaperRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("know-custom-folders:v1", JSON.stringify(customFolders));
+    } catch {
+      // ignore storage errors
+    }
+  }, [customFolders]);
 
   useEffect(() => {
     if (!firebaseUser) return;
@@ -723,6 +741,27 @@ export default function LibraryPage() {
 
                         {/* Row Actions */}
                         <div className="relative flex shrink-0 items-center gap-1">
+                          {paper.status === "failed" && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                setError(null);
+                                try {
+                                  await apiFetch(`/api/v1/papers/${paper.id}/ingest`, {
+                                    method: "POST",
+                                  });
+                                } catch (err) {
+                                  setError(
+                                    err instanceof Error ? err.message : "Could not retry OCR."
+                                  );
+                                }
+                              }}
+                              className="rounded-md border border-border/70 px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-accent"
+                            >
+                              Retry
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             onClick={() =>
@@ -762,15 +801,37 @@ export default function LibraryPage() {
                             </div>
                           )}
 
-                          <button
-                            type="button"
-                            onClick={() => void handleSingleDelete(paper.id)}
-                            aria-label={`Delete ${paper.title}`}
-                            title="Delete paper"
-                            className="rounded-md p-1.5 text-muted-foreground/70 opacity-0 transition-all hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100 focus:opacity-100"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden />
-                          </button>
+                          {confirmDeletePaperId === paper.id ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmDeletePaperId(null);
+                                  void handleSingleDelete(paper.id);
+                                }}
+                                className="rounded bg-destructive px-2 py-0.5 text-[10.5px] font-medium text-white"
+                              >
+                                Delete
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeletePaperId(null)}
+                                className="rounded px-1.5 py-0.5 text-[10.5px] text-muted-foreground hover:bg-accent"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeletePaperId(paper.id)}
+                              aria-label={`Delete ${paper.title}`}
+                              title="Delete paper"
+                              className="rounded-md p-1.5 text-muted-foreground/70 opacity-0 transition-all hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100 focus:opacity-100"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                            </button>
+                          )}
                         </div>
                       </div>
                     );

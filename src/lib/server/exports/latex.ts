@@ -2,17 +2,59 @@ import { normalizeMathDelimiters } from "@/lib/latex";
 import type { ContentBlock } from "@/lib/server/ai/schemas";
 import type { ExportBundleInput } from "@/lib/server/exports/types";
 
+const UNICODE_TO_LATEX: Array<[RegExp, string]> = [
+  [/—/g, "---"],
+  [/–/g, "--"],
+  [/“/g, "``"],
+  [/”/g, "''"],
+  [/‘/g, "`"],
+  [/’/g, "'"],
+  [/…/g, "\\ldots{}"],
+  [/−/g, "$-$"],
+  [/±/g, "$\\pm$"],
+  [/×/g, "$\\times$"],
+  [/≤/g, "$\\le$"],
+  [/≥/g, "$\\ge$"],
+  [/≠/g, "$\\neq$"],
+  [/≈/g, "$\\approx$"],
+  [/→/g, "$\\to$"],
+  [/←/g, "$\\leftarrow$"],
+  [/∞/g, "$\\infty$"],
+  [/·/g, "$\\cdot$"],
+  [/°/g, "$^\\circ$"],
+  [/µ|μ/g, "$\\mu$"],
+  [/α/g, "$\\alpha$"],
+  [/β/g, "$\\beta$"],
+  [/γ/g, "$\\gamma$"],
+  [/δ/g, "$\\delta$"],
+  [/Δ/g, "$\\Delta$"],
+  [/ε|ϵ/g, "$\\epsilon$"],
+  [/θ/g, "$\\theta$"],
+  [/λ/g, "$\\lambda$"],
+  [/π/g, "$\\pi$"],
+  [/σ/g, "$\\sigma$"],
+  [/ω/g, "$\\omega$"],
+  [/Ω/g, "$\\Omega$"],
+  [/²/g, "$^2$"],
+  [/³/g, "$^3$"],
+  [/⁻¹/g, "$^{-1}$"],
+];
+
 function escapeLatexRaw(text: string): string {
-  return text
+  let out = text
     .replace(/\\/g, "\\textbackslash{}")
     .replace(/([#$%&_{}])/g, "\\$1")
     .replace(/~/g, "\\textasciitilde{}")
     .replace(/\^/g, "\\textasciicircum{}");
+  for (const [re, rep] of UNICODE_TO_LATEX) {
+    out = out.replace(re, rep);
+  }
+  return out;
 }
 
 /**
  * Escapes prose for LaTeX while preserving inline `$...$` and display `$$...$$`
- * math expressions and converting basic Markdown bold/italic cleanly.
+ * math expressions and converting basic Markdown bold/italic/code cleanly.
  */
 function escapeLatexPreservingMath(raw: string): string {
   const normalized = normalizeMathDelimiters(raw || "");
@@ -27,6 +69,7 @@ function escapeLatexPreservingMath(raw: string): string {
       }
       const escaped = escapeLatexRaw(seg);
       return escaped
+        .replace(/`([^`\n]+)`/g, "\\texttt{$1}")
         .replace(/\*\*([^*\n]+)\*\*/g, "\\textbf{$1}")
         .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1\\emph{$2}");
     })
@@ -55,8 +98,15 @@ function blocksToLatex(blocks: ContentBlock[] | undefined): string {
           return `\\begin{quote}\n${escapeLatexPreservingMath(b.text)}\n\\end{quote}`;
         case "code":
           return `\\begin{verbatim}\n${b.code}\n\\end{verbatim}`;
-        case "callout":
-          return `\\paragraph{${escapeLatexPreservingMath(b.title)}} ${escapeLatexPreservingMath(b.text)}`;
+        case "callout": {
+          const tag =
+            b.variant === "background"
+              ? "[Background Prerequisite]"
+              : b.variant === "warning"
+                ? "[Caveat]"
+                : "[From the Paper]";
+          return `\\begin{quote}\n\\textbf{${escapeLatexPreservingMath(b.title)}} \\emph{${tag}}\\\\\n${escapeLatexPreservingMath(b.text)}\n\\end{quote}`;
+        }
         case "citation":
           return `(\\emph{${escapeLatexRaw(b.label)}})`;
       }
@@ -65,8 +115,8 @@ function blocksToLatex(blocks: ContentBlock[] | undefined): string {
 }
 
 /**
- * Generates a standalone, compilable LaTeX (.tex) study guide containing every
- * populated tab from the Analysis Pane consistently.
+ * Generates a standalone, compilable, typeset-ready LaTeX (.tex) study guide
+ * containing every populated tab from the Analysis Pane consistently.
  */
 export function buildLatexExport(input: ExportBundleInput): string {
   const {
@@ -91,10 +141,14 @@ export function buildLatexExport(input: ExportBundleInput): string {
   const sections: string[] = [
     `\\documentclass[11pt]{article}
 \\usepackage[utf8]{inputenc}
+\\usepackage[T1]{fontenc}
 \\usepackage[margin=1in]{geometry}
 \\usepackage{amsmath,amssymb}
+\\usepackage{booktabs}
+\\usepackage{xcolor}
 \\usepackage{hyperref}
 \\usepackage{parskip}
+\\hypersetup{colorlinks=true,linkcolor=black,urlcolor=[RGB]{47,93,98}}
 
 \\title{Study Guide: ${escapeLatexPreservingMath(ast.frontMatter.title)}}
 \\author{${authors}}
@@ -102,6 +156,8 @@ export function buildLatexExport(input: ExportBundleInput): string {
 
 \\begin{document}
 \\maketitle
+\\tableofcontents
+\\vspace{1em}
 `,
   ];
 
@@ -114,13 +170,25 @@ export function buildLatexExport(input: ExportBundleInput): string {
   // 1. Summary
   if (summary) {
     sections.push(
-      `\\section{Structured Summary}\n\\textbf{One-Line Contribution:} ${escapeLatexPreservingMath(summary.oneLiner)}`
+      `\\section{Structured Summary}\n\\textbf{Core Contribution:} ${escapeLatexPreservingMath(summary.oneLiner)}`
     );
+    if (summary.contributions && summary.contributions.length > 0) {
+      sections.push(
+        `\\subsection{Key Contributions}\n\\begin{itemize}\n${summary.contributions
+          .map((c) => `  \\item ${escapeLatexPreservingMath(c)}`)
+          .join("\n")}\n\\end{itemize}`
+      );
+    }
     if (summary.problemStatement.length > 0) {
       sections.push(`\\subsection{Problem Statement}\n${blocksToLatex(summary.problemStatement)}`);
     }
     if (summary.coreMethod.length > 0) {
       sections.push(`\\subsection{Core Methodology}\n${blocksToLatex(summary.coreMethod)}`);
+    }
+    if (summary.experimentalSetup && summary.experimentalSetup.length > 0) {
+      sections.push(
+        `\\subsection{Experimental Setup}\n${blocksToLatex(summary.experimentalSetup)}`
+      );
     }
     if (summary.keyResults.length > 0) {
       sections.push(`\\subsection{Key Results}\n${blocksToLatex(summary.keyResults)}`);
@@ -139,6 +207,13 @@ export function buildLatexExport(input: ExportBundleInput): string {
           .join("\n")}\n\\end{itemize}`
       );
     }
+    if (summary.openQuestions && summary.openQuestions.length > 0) {
+      sections.push(
+        `\\subsection{Open Questions}\n\\begin{itemize}\n${summary.openQuestions
+          .map((q) => `  \\item ${escapeLatexPreservingMath(q)}`)
+          .join("\n")}\n\\end{itemize}`
+      );
+    }
   }
 
   // 2. Pre-Reading Prep & Notation
@@ -146,6 +221,9 @@ export function buildLatexExport(input: ExportBundleInput): string {
     const prepParts: string[] = [
       `\\section{Pre-Reading Prep}\n\\textbf{Difficulty:} ${escapeLatexRaw(preReading.difficulty)} \\quad \\textbf{Estimated Time:} ~${preReading.estimatedMinutes} min`,
     ];
+    if (preReading.overview) {
+      prepParts.push(`\\subsection{Conceptual Overview}\n${escapeLatexPreservingMath(preReading.overview)}`);
+    }
     if (preReading.prerequisites.length > 0) {
       prepParts.push(
         preReading.prerequisites
@@ -158,35 +236,64 @@ export function buildLatexExport(input: ExportBundleInput): string {
     }
     if (preReading.keyNotation.length > 0) {
       const rows = preReading.keyNotation
-        .map((n) => `  \\item $${n.symbolTex}$: ${escapeLatexPreservingMath(n.meaning)}`)
+        .map((n) => `  $${n.symbolTex}$ & ${escapeLatexPreservingMath(n.meaning)} \\\\`)
         .join("\n");
-      prepParts.push(`\\subsection{Notation Glossary}\n\\begin{itemize}\n${rows}\n\\end{itemize}`);
+      prepParts.push(
+        `\\subsection{Notation Glossary}\n\\begin{tabular}{@{}lp{0.78\\linewidth}@{}}\n\\toprule\n\\textbf{Symbol} & \\textbf{Meaning} \\\\\n\\midrule\n${rows}\n\\bottomrule\n\\end{tabular}`
+      );
+    }
+    if (preReading.readingRoadmap.length > 0) {
+      const items = preReading.readingRoadmap
+        .map((r) => `  \\item \\textbf{${escapeLatexRaw(r.sectionLabel)}:} ${escapeLatexPreservingMath(r.focus)}`)
+        .join("\n");
+      prepParts.push(`\\subsection{Reading Roadmap}\n\\begin{enumerate}\n${items}\n\\end{enumerate}`);
     }
     sections.push(prepParts.join("\n\n"));
   } else if (ast.glossary.length > 0) {
     const rows = ast.glossary
-      .map((g) => `  \\item \\texttt{${escapeLatexRaw(g.symbol)}}: ${escapeLatexPreservingMath(g.meaning)}`)
+      .map((g) => `  \\texttt{${escapeLatexRaw(g.symbol)}} & ${escapeLatexPreservingMath(g.meaning)} \\\\`)
       .join("\n");
-    sections.push(`\\section{Notation Glossary}\n\\begin{itemize}\n${rows}\n\\end{itemize}`);
+    sections.push(
+      `\\section{Notation Glossary}\n\\begin{tabular}{@{}lp{0.78\\linewidth}@{}}\n\\toprule\n\\textbf{Symbol} & \\textbf{Meaning} \\\\\n\\midrule\n${rows}\n\\bottomrule\n\\end{tabular}`
+    );
   }
 
   // 3. Assumptions Audit
   if (
     assumptions &&
-    (assumptions.explicitAssumptions.length > 0 || assumptions.implicitAssumptions.length > 0)
+    (assumptions.explicitAssumptions.length > 0 ||
+      assumptions.implicitAssumptions.length > 0 ||
+      (assumptions.methodologicalLimits?.length ?? 0) > 0)
   ) {
+    const parts: string[] = ["\\section{Assumptions Audit}"];
     const lines: string[] = [];
     for (const a of assumptions.explicitAssumptions) {
+      const cite = a.citation ? ` [\\emph{${escapeLatexRaw(a.citation.label)}}]` : "";
       lines.push(
-        `  \\item \\textbf{Explicit:} ${escapeLatexPreservingMath(a.statement)} (\\emph{Impact: ${escapeLatexPreservingMath(a.impactIfViolated)}})`
+        `  \\item \\textbf{Explicit:} ${escapeLatexPreservingMath(a.statement)}${cite} (\\emph{Impact: ${escapeLatexPreservingMath(a.impactIfViolated)}})`
       );
     }
     for (const a of assumptions.implicitAssumptions) {
       lines.push(
-        `  \\item \\textbf{Implicit [${escapeLatexRaw(a.severity)}]:} ${escapeLatexPreservingMath(a.statement)} --- ${escapeLatexPreservingMath(a.reasoning)}`
+        `  \\item \\textbf{Implicit [${escapeLatexRaw(a.severity.toUpperCase())}]:} ${escapeLatexPreservingMath(a.statement)} --- ${escapeLatexPreservingMath(a.reasoning)}`
       );
     }
-    sections.push(`\\section{Assumptions Audit}\n\\begin{itemize}\n${lines.join("\n")}\n\\end{itemize}`);
+    if (lines.length > 0) {
+      parts.push(`\\begin{itemize}\n${lines.join("\n")}\n\\end{itemize}`);
+    }
+    if (assumptions.methodologicalLimits && assumptions.methodologicalLimits.length > 0) {
+      parts.push(
+        `\\subsection{Methodological Limits}\n\\begin{itemize}\n${assumptions.methodologicalLimits
+          .map((m) => `  \\item ${escapeLatexPreservingMath(m)}`)
+          .join("\n")}\n\\end{itemize}`
+      );
+    }
+    if (assumptions.reproducibilityNotes) {
+      parts.push(
+        `\\subsection{Reproducibility Assessment}\n${escapeLatexPreservingMath(assumptions.reproducibilityNotes)}`
+      );
+    }
+    sections.push(parts.join("\n\n"));
   }
 
   // 4. Selection Explanations & Derivations
@@ -230,6 +337,11 @@ export function buildLatexExport(input: ExportBundleInput): string {
         ];
         if (fig.takeaway) {
           lines.push(`\\textbf{Takeaway:} ${escapeLatexPreservingMath(fig.takeaway)}`);
+        }
+        if (fig.variables && fig.variables.length > 0) {
+          lines.push(
+            `\\textbf{Variables / Axes:} ${fig.variables.map((v) => escapeLatexPreservingMath(v)).join(", ")}`
+          );
         }
         if (fig.blocks?.length) {
           lines.push(blocksToLatex(fig.blocks));

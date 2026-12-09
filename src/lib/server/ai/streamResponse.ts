@@ -44,7 +44,7 @@ export function createStructuredAiStreamResponse<T>(params: {
   // Explicit output & reasoning budgets prevent OpenRouter from pre-reserving
   // 128k tokens (HTTP 402) or burning the entire output window on thinking tokens.
   const maxOutputTokens =
-    params.capability === "deep" ? 10240 : params.capability === "balanced" ? 6144 : 4096;
+    params.capability === "deep" ? 12288 : params.capability === "balanced" ? 8192 : 6144;
   const openrouterReasoning =
     params.capability === "deep"
       ? { max_tokens: 3072 }

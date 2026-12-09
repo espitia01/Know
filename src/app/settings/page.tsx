@@ -3,8 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { ExternalLink, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CheckCircle2, ExternalLink, Sparkles } from "lucide-react";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { FeedbackModal } from "@/components/ui/FeedbackModal";
 import { AppearanceSection } from "@/components/settings/AppearanceSection";
@@ -41,8 +41,26 @@ export default function SettingsPage() {
   const [interval, setInterval] = useState<BillingInterval>("month");
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [billingBanner, setBillingBanner] = useState<"success" | "canceled" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showFeedback, setShowFeedback] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("billing");
+    if (status === "success" || status === "canceled") {
+      setBillingBanner(status);
+      params.delete("billing");
+      const clean = params.toString();
+      window.history.replaceState({}, "", clean ? `/settings?${clean}` : "/settings");
+      if (status === "success") {
+        void refreshMe();
+        const timer = window.setTimeout(() => void refreshMe(), 2200);
+        return () => window.clearTimeout(timer);
+      }
+    }
+  }, [refreshMe]);
 
   const openCheckout = async (tier: "scholar" | "researcher") => {
     setBusy(tier);
@@ -145,6 +163,19 @@ export default function SettingsPage() {
           <ThemeToggle />
         </header>
 
+        {billingBanner === "success" && (
+          <div className="flex items-center gap-2 rounded-lg border border-success/40 bg-success/10 px-4 py-2.5 text-[12px] text-foreground">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden />
+            <span>
+              Subscription confirmed. Your upgraded plan limits and tools are now active.
+            </span>
+          </div>
+        )}
+        {billingBanner === "canceled" && (
+          <div className="rounded-lg border border-border/70 bg-muted/40 px-4 py-2.5 text-[12px] text-muted-foreground">
+            Checkout was canceled. You can upgrade anytime below.
+          </div>
+        )}
         {error && (
           <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-[12px] text-destructive">
             {error}

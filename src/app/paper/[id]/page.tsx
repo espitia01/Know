@@ -1055,8 +1055,39 @@ export default function PaperWorkspacePage({
               <AlertCircle className="h-8 w-8 text-destructive" />
               <h2 className="text-lg font-semibold tracking-tight">Paper processing failed</h2>
               <p className="max-w-md text-xs text-muted-foreground">
-                {liveStatus?.error || "Could not parse this PDF. Please try re-uploading."}
+                {liveStatus?.error || "Could not parse this PDF. Please try again or re-upload."}
               </p>
+              <div className="mt-2 flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      setLiveStatus({
+                        status: "queued",
+                        statusMessage: "Retrying academic OCR…",
+                        error: null,
+                      });
+                      await apiFetch(`/api/v1/papers/${paperId}/ingest`, { method: "POST" });
+                    } catch (err) {
+                      setLiveStatus({
+                        status: "failed",
+                        statusMessage: "Retry failed",
+                        error: err instanceof Error ? err.message : "Could not retry OCR.",
+                      });
+                    }
+                  }}
+                  className="rounded-md bg-foreground px-4 py-2 text-xs font-medium text-background transition-opacity hover:opacity-90"
+                >
+                  Retry OCR
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.push("/library")}
+                  className="rounded-md border border-border px-4 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                >
+                  Back to Library
+                </button>
+              </div>
             </div>
           ) : (
             <PaperLoadingScreen
@@ -1082,6 +1113,12 @@ export default function PaperWorkspacePage({
                 <PdfViewer
                   pdfUrl={workspace.pdfUrl}
                   targetPage={jumpToPage}
+                  outline={workspace.ast.sections.map((s) => ({
+                    id: s.id,
+                    label: s.number ? `${s.number} ${s.title}` : s.title,
+                    page: s.pageStart,
+                    level: s.level,
+                  }))}
                   highlights={highlights}
                   onPageChange={(p) => {
                     setCurrentPdfPage(p);

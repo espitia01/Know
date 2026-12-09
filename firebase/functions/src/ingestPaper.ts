@@ -31,14 +31,287 @@ const enrichmentSchema = z.object({
     .default([]),
 });
 
+interface DatalabBlock {
+  id?: string;
+  block_type?: string;
+  html?: string;
+  markdown?: string;
+  text?: string;
+  bbox?: number[];
+  page?: number;
+  children?: DatalabBlock[] | null;
+}
+
 interface DatalabPollPayload {
   status?: string;
   success?: boolean;
   error?: string;
   markdown?: string;
-  json?: unknown;
+  json?: DatalabBlock | { children?: DatalabBlock[] } | null;
   images?: Record<string, string>;
   page_count?: number;
+}
+
+const HEADING_RE = /^(#{1,6})\s+(.+?)\s*$/;
+const SECTION_NUM_RE = /^(\d+(?:\.\d+)*|[IVXLCDM]+|[A-Z](?:\.\d+)?)\.?\s+(.+)$/;
+const FIG_CAPTION_RE =
+  /^(?:Figure|Fig\.?|Extended Data Fig\.?|Supplementary Fig(?:ure)?\.?|Scheme|Chart)\s*([A-Z]?\d+[a-zA-Z]?)\s*(?:[:.|—–-]|\s+)\s*(.*)$/i;
+const TABLE_CAPTION_RE =
+  /^(?:Table|Extended Data Table|Supplementary Table)\s*([A-Z]?\d+[a-zA-Z]?)\s*(?:[:.|—–-]|\s+)\s*(.*)$/i;
+const BIB_HEADING_RE =
+  /^(?:references|bibliography|works cited|literature cited|literature|cited works|notes and references|references and notes|references & notes|selected references|reference list|citations)\b/i;
+const AUTHOR_START_RE =
+  /^(?:[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'\-]{1,28}(?:\s+(?:van|von|de|del|der|la|le|da|di|du))?(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'\-]{1,28})?,\s*(?:[A-Z]\.|\b[A-Z][a-z]+)|[A-Z]\.\s*[A-Z]?\.\s*[A-Z][a-z]{2,})/;
+
+function stripHtmlTags(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function stripInlineFormatting(line: string): string {
+  return line
+    .replace(/<\/?(?:b|strong|i|em|span|p)[^>]*>/gi, "")
+    .replace(/^\*{1,2}([^*]+?)\*{1,2}/, "$1")
+    .replace(/\*\*/g, "")
+    .replace(/^__([^_]+?)__/, "$1")
+    .trim();
+}
+
+function normalizeHeadingTitle(rawTitle: string): string {
+  return rawTitle
+    .replace(/\*\*/g, "")
+    .replace(/__/g, "")
+    .replace(/<[^>]+>/g, "")
+    .trim()
+    .replace(/^(?:(?:\d+(?:\.\d+)*)|(?:[IVXLCDM]+)|(?:[A-Z](?:\.\d+)?))\.?\s+/, "")
+    .replace(/[:.\s]+$/, "")
+    .trim();
+}
+
+function normalizeImageKeyStem(key: string): string {
+  const base = key.replace(/^\.\//, "").split("/").pop() || key;
+  return base
+    .replace(/\.[a-z0-9]+$/i, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+function detectImageMimeAndExt(
+  buf: Buffer,
+  hintFilename?: string
+): { mimeType: string; ext: string } {
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { mimeType: "image/jpeg", ext: "jpg" };
+  }
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    return { mimeType: "image/png", ext: "png" };
+  }
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buf.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return { mimeType: "image/webp", ext: "webp" };
+  }
+  const lower = (hintFilename || "").toLowerCase();
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return { mimeType: "image/jpeg", ext: "jpg" };
+  if (lower.endsWith(".webp")) return { mimeType: "image/webp", ext: "webp" };
+  return { mimeType: "image/png", ext: "png" };
+}
+
+function resolveDatalabImage(
+  images: Record<string, string>,
+  imageKey: string
+): string | undefined {
+  if (images[imageKey]) return images[imageKey];
+  const stripped = imageKey.replace(/^\.\//, "");
+  if (images[stripped]) return images[stripped];
+  try {
+    const decoded = decodeURIComponent(stripped);
+    if (images[decoded]) return images[decoded];
+  } catch {
+    // ignore
+  }
+  const base = stripped.split("/").pop()?.toLowerCase();
+  if (!base) return undefined;
+  for (const [k, v] of Object.entries(images)) {
+    const kBase = k.replace(/^\.\//, "").split("/").pop()?.toLowerCase();
+    if (kBase === base) return v;
+  }
+  return undefined;
+}
+
+function parseReferenceEntries(markdown: string): string[] {
+  const preCleaned = markdown
+    .replace(/\r\n/g, "\n")
+    .replace(/^#{1,6}\s+.*$/gm, "")
+    .replace(/^\*{2}(?:references|bibliography|works cited|literature cited)\*{2}\s*$/gim, "")
+    .replace(/<\/?(?:ol|ul)[^>]*>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "\n- ")
+    .replace(/<\/li>/gi, "\n")
+    .replace(/<\/?(?:p|div)[^>]*>/gi, "\n\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, (tag) => (/^<\/?(?:sub|sup|i|em|b|strong)>$/i.test(tag) ? tag : ""))
+    .trim();
+
+  if (!preCleaned) return [];
+
+  const cleaned = preCleaned
+    .split("\n")
+    .filter((l) => !/^\s*(?:[-–—]?\s*\d{1,3}\s*[-–—]?)\s*$/.test(l))
+    .join("\n")
+    .trim();
+  if (!cleaned) return [];
+
+  let entries = cleaned
+    .split(/\n(?=\s*(?:\[\d{1,3}\]|\(\d{1,3}\)|\d{1,3}[.)]\s+|[-*•]\s+))/)
+    .map((r) => r.replace(/\s+/g, " ").trim())
+    .filter((r) => r.length > 20);
+
+  if (entries.length <= 1) {
+    entries = cleaned
+      .split(/\n{2,}/)
+      .map((r) => r.replace(/\s+/g, " ").trim())
+      .filter((r) => r.length > 20);
+  }
+
+  if (entries.length <= 1 && /\[\d{1,3}\]\s+[A-Z]/.test(cleaned)) {
+    const inlineBracketed = cleaned
+      .split(/(?=\[\d{1,3}\]\s+[A-Z])/)
+      .map((r) => r.replace(/\s+/g, " ").trim())
+      .filter((r) => r.length > 20);
+    if (inlineBracketed.length > entries.length) entries = inlineBracketed;
+  }
+
+  if (entries.length <= 1) {
+    const rawLines = cleaned
+      .split("\n")
+      .map((l) => l.replace(/^\s*[-*•]\s+/, "").trim())
+      .filter((l) => l.length > 0);
+    if (rawLines.length >= 2) {
+      const grouped: string[] = [];
+      for (const line of rawLines) {
+        const prev = grouped[grouped.length - 1];
+        const prevLooksComplete =
+          !prev ||
+          /(?:\.|(?:\b(?:19|20)\d{2}\)?\.?)|https?:\/\/\S+|10\.\d{4,9}\/\S+|arXiv:\S+)$/i.test(prev);
+        if (prev && !(prevLooksComplete && AUTHOR_START_RE.test(line))) {
+          grouped[grouped.length - 1] = `${prev.replace(/-$/, "")} ${line}`.replace(/\s+/g, " ");
+        } else {
+          grouped.push(line);
+        }
+      }
+      const authorEntries = grouped.filter((r) => r.length > 24);
+      if (authorEntries.length > entries.length) entries = authorEntries;
+    }
+  }
+
+  return entries
+    .map((r) =>
+      r
+        .replace(/^(?:\[\d{1,3}\]|\(\d{1,3}\)|\d{1,3}[.)]|[-*•])\s*/, "")
+        .replace(/\s+/g, " ")
+        .trim()
+    )
+    .filter((r) => r.length > 15)
+    .slice(0, 300);
+}
+
+function collectJsonFigureMetadata(
+  root: DatalabPollPayload["json"]
+): Map<string, { page: number; bbox: [number, number, number, number] | null; caption: string }> {
+  const map = new Map<
+    string,
+    { page: number; bbox: [number, number, number, number] | null; caption: string }
+  >();
+  if (!root || typeof root !== "object") return map;
+
+  let figSeq = 0;
+
+  const toBbox = (raw?: number[]): [number, number, number, number] | null =>
+    Array.isArray(raw) && raw.length === 4
+      ? [Number(raw[0]), Number(raw[1]), Number(raw[2]), Number(raw[3])]
+      : null;
+
+  const extractText = (n: DatalabBlock) => stripHtmlTags(n.markdown || n.text || n.html || "");
+
+  const register = (node: DatalabBlock, page: number, captionOverride?: string) => {
+    figSeq += 1;
+    const meta = {
+      page: Math.max(1, page),
+      bbox: toBbox(node.bbox),
+      caption: (captionOverride || extractText(node)).trim(),
+    };
+    map.set(`seq:${figSeq}`, meta);
+    if (node.id) {
+      map.set(node.id, meta);
+      const stem = node.id
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+      if (stem) map.set(`stem:${stem}`, meta);
+    }
+  };
+
+  function walk(node: DatalabBlock, currentPage: number) {
+    const bt = (node.block_type || "").toLowerCase();
+    const page =
+      typeof node.page === "number" ? node.page + 1 : bt === "page" ? currentPage + 1 : currentPage;
+
+    if (bt === "figuregroup" && Array.isArray(node.children) && node.children.length > 0) {
+      const cap = node.children
+        .filter((c) => (c.block_type || "").toLowerCase() === "caption")
+        .map(extractText)
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+      const imgs = node.children.filter((c) => {
+        const t = (c.block_type || "").toLowerCase();
+        return t === "figure" || t === "picture";
+      });
+      if (imgs.length > 0) {
+        for (const ic of imgs) {
+          register(ic, typeof ic.page === "number" ? ic.page + 1 : page, cap || extractText(ic));
+        }
+        return;
+      }
+      register(node, page, cap || extractText(node));
+      return;
+    }
+
+    if (bt === "figure" || bt === "picture") {
+      register(node, page);
+    }
+
+    if (Array.isArray(node.children)) {
+      let pageIdx = currentPage;
+      for (let i = 0; i < node.children.length; i++) {
+        const child = node.children[i];
+        const ct = (child.block_type || "").toLowerCase();
+        if (ct === "page") {
+          pageIdx += 1;
+          walk(child, pageIdx);
+        } else if (ct === "figure" || ct === "picture") {
+          const next = node.children[i + 1];
+          const prev = i > 0 ? node.children[i - 1] : undefined;
+          let sibCap = "";
+          if (next && (next.block_type || "").toLowerCase() === "caption") sibCap = extractText(next);
+          else if (prev && (prev.block_type || "").toLowerCase() === "caption") sibCap = extractText(prev);
+          register(child, typeof child.page === "number" ? child.page + 1 : page, sibCap || undefined);
+        } else {
+          walk(child, page);
+        }
+      }
+    }
+  }
+
+  walk(root as DatalabBlock, 0);
+  return map;
 }
 
 async function runDatalabConvert(
@@ -139,7 +412,14 @@ function buildBibtex(fm: {
       ?.toLowerCase()
       .replace(/[^a-z0-9]/g, "") || "author";
   const year = fm.year || new Date().getUTCFullYear();
-  const key = `${lastName}${year}`;
+  const titleWord =
+    fm.title
+      .split(/\s+/)
+      .find((w) => w.replace(/[^a-zA-Z]/g, "").length >= 4)
+      ?.toLowerCase()
+      .replace(/[^a-z0-9]/g, "")
+      .slice(0, 16) || "paper";
+  const key = `${lastName}${year}${titleWord}`;
   const fields: Array<[string, string]> = [["title", `{${fm.title.replace(/[{}]/g, "")}}`]];
   if (fm.authors.length > 0) {
     fields.push(["author", fm.authors.map((a) => a.name).join(" and ")]);
@@ -147,11 +427,33 @@ function buildBibtex(fm: {
   if (fm.year) fields.push(["year", String(fm.year)]);
   if (fm.venue) fields.push(["booktitle", fm.venue]);
   if (fm.doi) fields.push(["doi", fm.doi]);
-  return `@inproceedings{${key},\n${fields.map(([k, v]) => `  ${k} = {${v}}`).join(",\n")}\n}`;
+  const entryType = fm.venue?.toLowerCase().includes("journal")
+    ? "article"
+    : fm.venue
+      ? "inproceedings"
+      : "misc";
+  return `@${entryType}{${key},\n${fields.map(([k, v]) => `  ${k} = {${v}}`).join(",\n")}\n}`;
 }
 
-function parseSectionsAndArtifacts(markdown: string, pageCount: number, fallbackTitle: string) {
-  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+function parseSectionsAndArtifacts(
+  datalab: DatalabPollPayload,
+  pageCount: number,
+  fallbackTitle: string
+) {
+  const markdown = (datalab.markdown || "").replace(/\r\n/g, "\n").trim();
+  const lines = markdown.split("\n");
+  const jsonFigures = collectJsonFigureMetadata(datalab.json);
+  const allImageKeys = Object.keys(datalab.images || {});
+  const usesZeroIndexedPages = allImageKeys.some((k) => /(?:^|[/_-])page[/_-]?0(?:[/_.-]|$)/i.test(k));
+
+  const inferPageFromKey = (key: string): number | null => {
+    const m = key.match(/(?:^|[/_-])page[/_-]?(\d+)(?:[/_.-]|$)/i);
+    if (!m) return null;
+    const raw = Number(m[1]);
+    if (!Number.isFinite(raw)) return null;
+    return Math.min(pageCount, Math.max(1, usesZeroIndexedPages ? raw + 1 : Math.max(1, raw)));
+  };
+
   const sections: Array<{
     id: string;
     level: number;
@@ -180,6 +482,7 @@ function parseSectionsAndArtifacts(markdown: string, pageCount: number, fallback
     caption: string;
     imageKey: string;
     storagePath?: string;
+    mimeType?: string;
     visionStatus: "idle";
   }> = [];
   const tables: Array<{
@@ -224,12 +527,12 @@ function parseSectionsAndArtifacts(markdown: string, pageCount: number, fallback
   };
 
   for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].match(/^(#{1,6})\s+(.+?)\s*$/);
+    const m = lines[i].match(HEADING_RE);
     if (m) {
       flush(Math.max(0, i - 1));
       secSeq += 1;
       const raw = m[2].replace(/\*\*/g, "").trim();
-      const nm = raw.match(/^(\d+(?:\.\d+)*|[A-Z]\.\d*)\s+(.+)$/);
+      const nm = raw.match(SECTION_NUM_RE);
       cur = {
         id: `sec-${secSeq}`,
         level: m[1].length,
@@ -244,10 +547,60 @@ function parseSectionsAndArtifacts(markdown: string, pageCount: number, fallback
   }
   flush(lines.length - 1);
 
+  const matchCaption = (sLines: string[], anchorIdx: number) => {
+    const tryAt = (idx: number) => {
+      const cleaned = stripInlineFormatting(sLines[idx] || "");
+      const m = cleaned.match(FIG_CAPTION_RE);
+      if (!m) return null;
+      const acc = [cleaned];
+      for (let k = idx + 1; k < Math.min(sLines.length, idx + 5); k++) {
+        const nextRaw = sLines[k].trim();
+        if (
+          !nextRaw ||
+          HEADING_RE.test(nextRaw) ||
+          nextRaw.startsWith("![") ||
+          nextRaw.startsWith("<img") ||
+          nextRaw.startsWith("$$") ||
+          nextRaw.startsWith("|") ||
+          FIG_CAPTION_RE.test(stripInlineFormatting(nextRaw))
+        ) {
+          break;
+        }
+        acc.push(stripInlineFormatting(nextRaw));
+      }
+      return { figNum: m[1], caption: acc.join(" ").replace(/\s+/g, " ").trim() };
+    };
+    for (let look = anchorIdx + 1; look <= Math.min(sLines.length - 1, anchorIdx + 5); look++) {
+      if (!sLines[look].trim()) continue;
+      const hit = tryAt(look);
+      if (hit) return hit;
+      if (sLines[look].trim().length > 10 && !sLines[look].trim().startsWith("![")) break;
+    }
+    for (let back = anchorIdx - 1; back >= Math.max(0, anchorIdx - 4); back--) {
+      if (!sLines[back].trim()) continue;
+      const hit = tryAt(back);
+      if (hit) return hit;
+      break;
+    }
+    return null;
+  };
+
   let eqSeq = 0;
   let figSeq = 0;
   let tblSeq = 0;
   const seenImg = new Set<string>();
+  const seenNorm = new Set<string>();
+  const references: string[] = [];
+
+  const regKey = (raw: string): string | null => {
+    const clean = raw.trim().replace(/^["']|["']$/g, "").replace(/^\.\//, "");
+    if (!clean || /^https?:\/\//i.test(clean) || clean.startsWith("data:")) return null;
+    const norm = normalizeImageKeyStem(clean);
+    if (seenImg.has(clean) || seenNorm.has(norm)) return null;
+    seenImg.add(clean);
+    seenNorm.add(norm);
+    return clean;
+  };
 
   for (const s of sections) {
     const eqRe = /\$\$([\s\S]+?)\$\$/g;
@@ -265,40 +618,53 @@ function parseSectionsAndArtifacts(markdown: string, pageCount: number, fallback
         tex: tex.replace(/\\tag\{[^}]+\}/g, "").trim(),
         page: s.pageStart,
         sectionId: s.id,
-        contextSnippet: s.markdown.slice(
-          Math.max(0, em.index - 150),
-          em.index + em[0].length + 150
-        ),
+        contextSnippet: s.markdown.slice(Math.max(0, em.index - 150), em.index + em[0].length + 150),
       });
     }
 
     const sLines = s.markdown.split("\n");
     for (let li = 0; li < sLines.length; li++) {
+      const line = sLines[li];
+      const extracted: Array<{ alt: string; src: string }> = [];
       const imgRe = /!\[([^\]]*)\]\(([^)]+)\)/g;
       let im: RegExpExecArray | null;
-      while ((im = imgRe.exec(sLines[li])) !== null) {
-        const key = im[2].trim().replace(/^\.\//, "");
-        if (!key || seenImg.has(key)) continue;
-        seenImg.add(key);
+      while ((im = imgRe.exec(line)) !== null) {
+        extracted.push({ alt: im[1].trim(), src: im[2].trim() });
+      }
+      const htmlRe = /<img\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi;
+      let hm: RegExpExecArray | null;
+      while ((hm = htmlRe.exec(line)) !== null) {
+        const altM = hm[0].match(/\balt=["']([^"']*)["']/i);
+        extracted.push({ alt: (altM?.[1] || "").trim(), src: hm[1].trim() });
+      }
+
+      for (const item of extracted) {
+        const key = regKey(item.src);
+        if (!key) continue;
         figSeq += 1;
-        let caption = im[1].trim();
-        let fNum = String(figSeq);
-        for (let k = li + 1; k <= Math.min(sLines.length - 1, li + 3); k++) {
-          const cm = sLines[k]
-            .trim()
-            .match(/^(?:Figure|Fig\.?)\s*(\d+[a-zA-Z]?)\s*[:.]\s*(.+)$/i);
-          if (cm) {
-            fNum = cm[1];
-            caption = sLines[k].trim();
-            break;
+        const inferredPage = inferPageFromKey(key);
+        const cap = matchCaption(sLines, li);
+        const seqMeta = jsonFigures.get(`seq:${figSeq}`);
+        const jsonMeta =
+          jsonFigures.get(`stem:${normalizeImageKeyStem(key)}`) ??
+          (seqMeta && (inferredPage === null || seqMeta.page === inferredPage)
+            ? seqMeta
+            : undefined);
+        let fNum = cap?.figNum || String(figSeq);
+        let caption = cap?.caption || item.alt || jsonMeta?.caption || "";
+        if (!cap && jsonMeta?.caption) {
+          const jm = stripInlineFormatting(jsonMeta.caption).match(FIG_CAPTION_RE);
+          if (jm) {
+            fNum = jm[1];
+            caption = jsonMeta.caption;
           }
         }
         figures.push({
           id: `fig-${figSeq}`,
           figureNumber: fNum,
           label: `Figure ${fNum}`,
-          page: s.pageStart,
-          bbox: null,
+          page: jsonMeta?.page ?? inferredPage ?? s.pageStart,
+          bbox: jsonMeta?.bbox ?? null,
           caption: caption || `Figure ${fNum}`,
           imageKey: key,
           visionStatus: "idle",
@@ -320,18 +686,71 @@ function parseSectionsAndArtifacts(markdown: string, pageCount: number, fallback
           k += 1;
         }
         tblSeq += 1;
+        let label = `Table ${tblSeq}`;
+        let caption = "";
+        for (let back = Math.max(0, li - 4); back < li; back++) {
+          const c = stripInlineFormatting(sLines[back]);
+          const m = c.match(TABLE_CAPTION_RE);
+          if (m) {
+            label = `Table ${m[1]}`;
+            caption = c;
+            break;
+          }
+        }
         tables.push({
           id: `table-${tblSeq}`,
-          label: `Table ${tblSeq}`,
+          label,
           page: s.pageStart,
           sectionId: s.id,
-          caption: `Table ${tblSeq}`,
+          caption: caption || label,
           markdown: tLines.join("\n"),
         });
         li = k;
         continue;
       }
       li += 1;
+    }
+
+    if (BIB_HEADING_RE.test(normalizeHeadingTitle(s.title))) {
+      references.push(...parseReferenceEntries(s.markdown));
+    }
+  }
+
+  // Include any unreferenced Datalab images
+  for (const key of allImageKeys) {
+    const clean = regKey(key);
+    if (!clean) continue;
+    figSeq += 1;
+    const jsonMeta =
+      jsonFigures.get(`stem:${normalizeImageKeyStem(clean)}`) ?? jsonFigures.get(`seq:${figSeq}`);
+    let fNum = String(figSeq);
+    const caption = jsonMeta?.caption || "";
+    if (caption) {
+      const m = stripInlineFormatting(caption).match(FIG_CAPTION_RE);
+      if (m) fNum = m[1];
+    }
+    figures.push({
+      id: `fig-${figSeq}`,
+      figureNumber: fNum,
+      label: `Figure ${fNum}`,
+      page: jsonMeta?.page ?? inferPageFromKey(clean) ?? 1,
+      bbox: jsonMeta?.bbox ?? null,
+      caption: caption || `Figure ${fNum}`,
+      imageKey: clean,
+      visionStatus: "idle",
+    });
+  }
+
+  // Fallback bibliography scan on raw markdown if no heading matched
+  if (references.length === 0) {
+    const tailMatch = markdown.match(
+      /(?:^|\n)\s*(?:#{1,6}\s+|\*{2}|__)?(?:(?:\d+|[IVXLCDM]+)\.?\s+)?(?:references|bibliography|works cited|literature cited|notes and references)(?:\*{2}|__)?\s*:?\s*\n([\s\S]+)$/i
+    );
+    if (tailMatch?.[1]) {
+      const tail = tailMatch[1].split(
+        /\n#{1,4}\s+(?:[A-Z]\.?\s+)?(?:appendix|appendices|supplementary|supplemental|extended data|acknowledg)/i
+      )[0];
+      references.push(...parseReferenceEntries(tail));
     }
   }
 
@@ -348,6 +767,7 @@ function parseSectionsAndArtifacts(markdown: string, pageCount: number, fallback
     equations,
     figures,
     tables,
+    references: references.slice(0, 300),
   };
 }
 
@@ -396,13 +816,14 @@ export const onPaperQueued = onDocumentUpdated(
 
       const rawMarkdown = (datalab.markdown || "").trim();
       const pageCount = Math.max(1, Number(datalab.page_count || after.pageCount || 1));
-      const parsed = parseSectionsAndArtifacts(rawMarkdown, pageCount, fallbackTitle);
+      const parsed = parseSectionsAndArtifacts(datalab, pageCount, fallbackTitle);
 
       const provider = createOpenAICompatible({
         name: "openrouter",
         apiKey: openrouterApiKey.value(),
         baseURL: OPENROUTER_BASE_URL,
         headers: { "X-Title": "Know Academic Paper Reader" },
+        supportsStructuredOutputs: true,
       });
 
       let glossary: Array<{ symbol: string; meaning: string }> = [];
@@ -410,6 +831,12 @@ export const onPaperQueued = onDocumentUpdated(
         const res = await generateText({
           model: provider.chatModel(MODEL_FAST),
           output: Output.object({ schema: enrichmentSchema }),
+          maxOutputTokens: 2048,
+          providerOptions: {
+            openrouter: {
+              reasoning: { enabled: false },
+            },
+          },
           prompt: `Extract bibliographic metadata (title, authors, venue, year, doi, abstract) and up to 20 mathematical notation glossary terms from:\n\n${rawMarkdown.slice(0, 14_000)}`,
         });
         if (res.output) {
@@ -425,24 +852,48 @@ export const onPaperQueued = onDocumentUpdated(
         logger.warn("Front-matter enrichment failed, continuing with heuristic metadata", e);
       }
 
-      let rewrittenMd = rawMarkdown;
       const images = datalab.images || {};
+      const UPLOAD_CONCURRENCY = 5;
+      for (let i = 0; i < parsed.figures.length; i += UPLOAD_CONCURRENCY) {
+        await Promise.all(
+          parsed.figures.slice(i, i + UPLOAD_CONCURRENCY).map(async (fig) => {
+            const b64 = resolveDatalabImage(images, fig.imageKey);
+            if (!b64) return;
+            try {
+              const clean = b64.includes(",") ? b64.split(",", 2)[1] : b64;
+              const imgBuf = Buffer.from(clean.trim(), "base64");
+              if (imgBuf.length === 0) return;
+              const { mimeType, ext } = detectImageMimeAndExt(imgBuf, fig.imageKey);
+              const storagePath = `users/${uid}/papers/${paperId}/figures/${fig.id}.${ext}`;
+              await bucket.file(storagePath).save(imgBuf, {
+                contentType: mimeType,
+                resumable: false,
+              });
+              fig.storagePath = storagePath;
+              fig.mimeType = mimeType;
+            } catch (err) {
+              logger.warn(`Failed uploading figure ${fig.id}`, err);
+            }
+          })
+        );
+      }
+
+      let rewrittenMd = rawMarkdown;
+      const rewriteRefs = (text: string, imageKey: string, figId: string) =>
+        text
+          .replaceAll(`](./${imageKey})`, `](know-figure://${figId})`)
+          .replaceAll(`](${imageKey})`, `](know-figure://${figId})`)
+          .replaceAll(`src="./${imageKey}"`, `src="know-figure://${figId}"`)
+          .replaceAll(`src="${imageKey}"`, `src="know-figure://${figId}"`);
+
       const figBatch = db.batch();
       for (const fig of parsed.figures) {
-        const b64 = images[fig.imageKey];
-        const storagePath = `users/${uid}/papers/${paperId}/figures/${fig.id}.png`;
-        if (b64) {
-          const clean = b64.includes(",") ? b64.split(",", 2)[1] : b64;
-          await bucket.file(storagePath).save(Buffer.from(clean.trim(), "base64"), {
-            contentType: "image/png",
-            resumable: false,
-          });
-          fig.storagePath = storagePath;
+        rewrittenMd = rewriteRefs(rewrittenMd, fig.imageKey, fig.id);
+        for (const sec of parsed.sections) {
+          if (sec.markdown.includes(fig.imageKey)) {
+            sec.markdown = rewriteRefs(sec.markdown, fig.imageKey, fig.id);
+          }
         }
-        rewrittenMd = rewrittenMd
-          .replaceAll(`](./${fig.imageKey})`, `](know-figure://${fig.id})`)
-          .replaceAll(`](${fig.imageKey})`, `](know-figure://${fig.id})`);
-
         figBatch.set(paperRef.collection("figures").doc(fig.id), {
           uid,
           figureNumber: fig.figureNumber,
@@ -451,6 +902,7 @@ export const onPaperQueued = onDocumentUpdated(
           bbox: fig.bbox,
           caption: fig.caption,
           storagePath: fig.storagePath ?? null,
+          mimeType: fig.mimeType ?? null,
           visionStatus: "idle",
           visionSummary: null,
           variables: [],
@@ -473,7 +925,7 @@ export const onPaperQueued = onDocumentUpdated(
         figures: parsed.figures,
         tables: parsed.tables,
         glossary,
-        references: [],
+        references: parsed.references,
       };
 
       const astStoragePath = `users/${uid}/papers/${paperId}/ast.json`;
@@ -505,7 +957,7 @@ export const onPaperQueued = onDocumentUpdated(
       }> = [];
       let idx = 0;
       for (const sec of parsed.sections) {
-        if (/^(references|bibliography)$/i.test(sec.title)) continue;
+        if (BIB_HEADING_RE.test(normalizeHeadingTitle(sec.title))) continue;
         for (let offset = 0; offset < sec.markdown.length; offset += 1600) {
           const piece = sec.markdown.slice(offset, offset + 1800).trim();
           if (!piece) continue;

@@ -401,7 +401,13 @@ export default function DashboardPage() {
         )}
 
         {/* Quiet v1 bottom footer nav */}
-        <div className="flex items-center justify-center gap-8 pt-4">
+        <div className="flex flex-wrap items-center justify-center gap-7 pt-4">
+          <Link
+            href="/workspaces"
+            className="text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground/90"
+          >
+            Workspaces
+          </Link>
           <Link
             href="/settings"
             className="text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground/90"

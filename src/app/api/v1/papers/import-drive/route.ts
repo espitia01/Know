@@ -7,8 +7,8 @@ import { getAdminDb, getAdminStorage } from "@/lib/firebase/admin";
 import { TIERS } from "@/lib/billing/tiers";
 import { getServerEnv } from "@/lib/env";
 import { verifyRequestAuth } from "@/lib/server/auth";
-import { ApiHttpError, handleRouteError, jsonOk, parseJsonBody } from "@/lib/server/http";
-import { assertFeatureAccess, assertPaperCap } from "@/lib/server/quota";
+import { ApiHttpError, handleRouteError, hasPdfMagicHeader, jsonOk, parseJsonBody } from "@/lib/server/http";
+import { assertFeatureAccess, assertPaperCap, enforceUserRateLimit } from "@/lib/server/quota";
 import { runPaperIngestion } from "@/lib/server/ingest";
 
 export const runtime = "nodejs";
@@ -26,6 +26,55 @@ function scheduleBackground(task: () => Promise<void>) {
 
 const MAX_DRIVE_PDF_BYTES = 50 * 1024 * 1024;
 
+async function readBoundedBuffer(res: Response, maxBytes: number): Promise<Buffer> {
+  const contentLen = Number(res.headers.get("content-length") || 0);
+  if (contentLen > maxBytes) {
+    throw new ApiHttpError(
+      400,
+      "invalid_file_size",
+      "Google Drive PDF must be 50 MB or smaller."
+    );
+  }
+  if (!res.body) {
+    const ab = await res.arrayBuffer();
+    if (ab.byteLength === 0 || ab.byteLength > maxBytes) {
+      throw new ApiHttpError(
+        400,
+        "invalid_file_size",
+        "Google Drive PDF must be between 1 byte and 50 MB."
+      );
+    }
+    return Buffer.from(ab);
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new ApiHttpError(
+          400,
+          "invalid_file_size",
+          "Google Drive PDF must be 50 MB or smaller."
+        );
+      }
+      chunks.push(value);
+    }
+  }
+  if (total === 0) {
+    throw new ApiHttpError(
+      400,
+      "invalid_file_size",
+      "Google Drive file is empty."
+    );
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c)), total);
+}
+
 const driveImportSchema = z.object({
   fileId: z.string().min(4).max(200).regex(/^[a-zA-Z0-9_-]+$/),
   accessToken: z.string().min(10).max(4096),
@@ -36,13 +85,20 @@ const driveImportSchema = z.object({
 
 /**
  * Streams a PDF or Google Doc (exported as PDF) selected from Google Workspace
- * Drive directly into Firebase Storage, enforces tier paper/page caps, and queues OCR.
+ * Drive directly into Firebase Storage with strict 50 MB stream bounds,
+ * enforces tier paper/page caps, and queues OCR.
  */
 export async function POST(req: Request) {
   try {
     const auth = await verifyRequestAuth(req);
     assertFeatureAccess(auth.tier, "google_drive");
     await assertPaperCap(auth.uid, auth.tier);
+    await enforceUserRateLimit({
+      uid: auth.uid,
+      bucket: "import_drive",
+      maxPerWindow: 20,
+      windowMs: 60 * 60 * 1000,
+    });
 
     const body = await parseJsonBody(req, driveImportSchema);
     const isGoogleDoc = body.mimeType === "application/vnd.google-apps.document";
@@ -64,16 +120,10 @@ export async function POST(req: Request) {
       );
     }
 
-    const arrayBuf = await driveRes.arrayBuffer();
-    if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > MAX_DRIVE_PDF_BYTES) {
-      throw new ApiHttpError(
-        400,
-        "invalid_file_size",
-        "Google Drive PDF must be between 1 byte and 50 MB."
-      );
+    const pdfBytes = await readBoundedBuffer(driveRes, MAX_DRIVE_PDF_BYTES);
+    if (!hasPdfMagicHeader(pdfBytes)) {
+      throw new ApiHttpError(400, "invalid_pdf", "Selected Google Drive file is not a valid PDF.");
     }
-
-    const pdfBytes = Buffer.from(arrayBuf);
     let pageCount = 1;
     try {
       const pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });

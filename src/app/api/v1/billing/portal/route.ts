@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { verifyRequestAuth } from "@/lib/server/auth";
 import { ApiHttpError, handleRouteError, jsonOk } from "@/lib/server/http";
+import { enforceUserRateLimit } from "@/lib/server/quota";
 import { createPortalSession } from "@/lib/server/stripe";
 
 export const runtime = "nodejs";
@@ -16,6 +17,13 @@ export async function POST(req: Request) {
     if (auth.isAnonymous) {
       throw new ApiHttpError(403, "account_required", "Sign in to manage billing.");
     }
+
+    await enforceUserRateLimit({
+      uid: auth.uid,
+      bucket: "billing_portal",
+      maxPerWindow: 15,
+      windowMs: 10 * 60 * 1000,
+    });
 
     let returnUrl: string | undefined;
     const text = await req.text();

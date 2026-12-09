@@ -47,6 +47,7 @@ export const paperFigureSchema = z.object({
   caption: z.string(),
   imageKey: z.string(), // filename returned by Datalab / Storage leaf
   storagePath: z.string().optional(),
+  mimeType: z.string().optional(),
   visionStatus: z.enum(["idle", "ready", "failed"]).default("idle"),
   visionSummary: z.string().optional(),
   variables: z.array(z.string()).optional(),

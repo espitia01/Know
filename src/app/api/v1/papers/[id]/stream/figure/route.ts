@@ -57,7 +57,14 @@ export async function POST(
     if (figure.storagePath) {
       try {
         const [imgBytes] = await getAdminStorage().bucket().file(figure.storagePath).download();
-        imageDataUrl = `data:image/png;base64,${imgBytes.toString("base64")}`;
+        const mime =
+          figure.mimeType ||
+          (imgBytes.length >= 3 && imgBytes[0] === 0xff && imgBytes[1] === 0xd8
+            ? "image/jpeg"
+            : imgBytes.length >= 12 && imgBytes.subarray(8, 12).toString("ascii") === "WEBP"
+              ? "image/webp"
+              : "image/png");
+        imageDataUrl = `data:${mime};base64,${imgBytes.toString("base64")}`;
       } catch {
         imageDataUrl = null;
       }
@@ -65,7 +72,7 @@ export async function POST(
 
     const questionText =
       body.question?.trim() ||
-      `Analyze ${figure.label} in detail: explain the axes/variables, visual trends, and how it supports the paper's claims.`;
+      `Analyze ${figure.label} in thorough graduate-level detail: explain every panel/sub-figure, axes and units, plotted curves or architectural blocks, quantitative trends and inflection points, statistical error bars or baselines, and exactly how this figure supports (or qualifies) the paper's main claims.`;
 
     const anchor = resolveAnchorContext(ast, {
       text: `${figure.label} ${figure.caption} ${questionText}`,

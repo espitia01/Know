@@ -2,7 +2,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type Stripe from "stripe";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { processStripeWebhookEvent } from "@/lib/server/stripe";
-import { getDailyUsage, releaseQuota, reserveQuota } from "@/lib/server/quota";
+import {
+  enforceUserRateLimit,
+  getDailyUsage,
+  releaseQuota,
+  reserveQuota,
+} from "@/lib/server/quota";
 import { runPaperIngestion } from "@/lib/server/ingest";
 import { loadOwnedPaper, loadPaperAst } from "@/lib/server/context/loader";
 
@@ -17,11 +22,12 @@ beforeAll(() => {
   process.env.STRIPE_PRICE_RESEARCHER_ANNUAL = "price_researcher_y";
 });
 
-describe("Stripe Webhook Lifecycle & Idempotency (Firebase Emulator)", () => {
-  it("handles checkout -> duplicate replay -> upgrade -> payment failed -> cancellation cleanly", async () => {
+describe("Stripe Webhook Lifecycle, Concurrency & Out-of-Order Safety (Firebase Emulator)", () => {
+  it("handles checkout -> concurrent duplicate race -> upgrade -> payment failed -> payment recovered -> cancellation -> stale out-of-order rejection", async () => {
     const db = getAdminDb();
     const uid = `user_billing_${Date.now()}`;
     const customerId = `cus_${Date.now()}`;
+    const baseTs = Math.floor(Date.now() / 1000);
 
     await db.collection("users").doc(uid).set({
       uid,
@@ -30,9 +36,10 @@ describe("Stripe Webhook Lifecycle & Idempotency (Firebase Emulator)", () => {
       stripeCustomerId: customerId,
     });
 
-    // 1. Checkout completed (Scholar Monthly)
+    // 1. Fire 5 CONCURRENT identical checkout.session.completed webhooks (Stripe retry storm)
     const checkoutEvent = {
-      id: `evt_checkout_${Date.now()}`,
+      id: `evt_checkout_race_${Date.now()}`,
+      created: baseTs + 10,
       type: "checkout.session.completed",
       data: {
         object: {
@@ -44,21 +51,21 @@ describe("Stripe Webhook Lifecycle & Idempotency (Firebase Emulator)", () => {
       },
     } as unknown as Stripe.Event;
 
-    const first = await processStripeWebhookEvent(checkoutEvent);
-    expect(first).toEqual({ duplicate: false, handled: true });
+    const raceResults = await Promise.all(
+      Array.from({ length: 5 }, () => processStripeWebhookEvent(checkoutEvent))
+    );
+    expect(raceResults.filter((r) => !r.duplicate && r.handled)).toHaveLength(1);
+    expect(raceResults.filter((r) => r.duplicate)).toHaveLength(4);
 
     let userData = (await db.collection("users").doc(uid).get()).data();
     expect(userData?.tier).toBe("scholar");
     expect(userData?.billingInterval).toBe("month");
     expect(userData?.subscriptionStatus).toBe("active");
 
-    // 2. Duplicate replay of same event ID must be ignored idempotently
-    const replay = await processStripeWebhookEvent(checkoutEvent);
-    expect(replay).toEqual({ duplicate: true, handled: false });
-
-    // 3. Upgrade to Researcher Annual via Customer Portal webhook
+    // 2. Upgrade to Researcher Annual via Customer Portal webhook
     const upgradeEvent = {
       id: `evt_upgrade_${Date.now()}`,
+      created: baseTs + 20,
       type: "customer.subscription.updated",
       data: {
         object: {
@@ -81,9 +88,29 @@ describe("Stripe Webhook Lifecycle & Idempotency (Firebase Emulator)", () => {
     expect(userData?.billingInterval).toBe("year");
     expect(userData?.currentPeriodEnd).toBe(1900000000);
 
+    // 3. Payment failed -> past_due, then invoice.payment_succeeded -> recovers to active
+    await processStripeWebhookEvent({
+      id: `evt_inv_fail_${Date.now()}`,
+      created: baseTs + 25,
+      type: "invoice.payment_failed",
+      data: { object: { customer: customerId } },
+    } as unknown as Stripe.Event);
+    userData = (await db.collection("users").doc(uid).get()).data();
+    expect(userData?.subscriptionStatus).toBe("past_due");
+
+    await processStripeWebhookEvent({
+      id: `evt_inv_ok_${Date.now()}`,
+      created: baseTs + 26,
+      type: "invoice.payment_succeeded",
+      data: { object: { customer: customerId } },
+    } as unknown as Stripe.Event);
+    userData = (await db.collection("users").doc(uid).get()).data();
+    expect(userData?.subscriptionStatus).toBe("active");
+
     // 4. Subscription deleted -> downgrade back to free
     const deleteEvent = {
       id: `evt_delete_${Date.now()}`,
+      created: baseTs + 40,
       type: "customer.subscription.deleted",
       data: {
         object: {
@@ -100,17 +127,42 @@ describe("Stripe Webhook Lifecycle & Idempotency (Firebase Emulator)", () => {
     expect(userData?.tier).toBe("free");
     expect(userData?.subscriptionStatus).toBe("canceled");
     expect(userData?.stripeSubscriptionId).toBeNull();
+
+    // 5. Out-of-order delayed event (created earlier than deletion!) MUST NOT resurrect subscription
+    const staleEvent = {
+      id: `evt_stale_${Date.now()}`,
+      created: baseTs + 30,
+      type: "customer.subscription.updated",
+      data: {
+        object: {
+          id: "sub_123",
+          customer: customerId,
+          status: "active",
+          cancel_at_period_end: false,
+          metadata: { firebaseUid: uid },
+          items: {
+            data: [{ price: { id: "price_researcher_y", recurring: { interval: "year" } } }],
+          },
+        },
+      },
+    } as unknown as Stripe.Event;
+
+    const staleRes = await processStripeWebhookEvent(staleEvent);
+    expect(staleRes.staleSkipped).toBe(true);
+    userData = (await db.collection("users").doc(uid).get()).data();
+    expect(userData?.tier).toBe("free");
+    expect(userData?.subscriptionStatus).toBe("canceled");
   });
 });
 
-describe("Atomic Quota Reservation & Concurrency (Firebase Emulator)", () => {
+describe("Atomic Quota Reservation & Rate-Limit Concurrency (Firebase Emulator)", () => {
   it("enforces exact cap under parallel burst traffic and refunds on releaseQuota", async () => {
     const uid = `user_quota_${Date.now()}`;
     const dateKey = "2026-12-07";
 
-    // Trial tier has a hard cap of 5 fast calls/day. Fire 9 parallel requests.
+    // Trial tier has a hard cap of 5 fast calls/day. Fire 12 parallel requests.
     const results = await Promise.allSettled(
-      Array.from({ length: 9 }, () =>
+      Array.from({ length: 12 }, () =>
         reserveQuota({
           uid,
           tier: "trial",
@@ -125,19 +177,37 @@ describe("Atomic Quota Reservation & Concurrency (Firebase Emulator)", () => {
     const rejected = results.filter((r) => r.status === "rejected");
 
     expect(succeeded).toHaveLength(5);
-    expect(rejected).toHaveLength(4);
+    expect(rejected).toHaveLength(7);
 
     let usage = await getDailyUsage(uid, dateKey);
     expect(usage.totalCalls).toBe(5);
     expect(usage.fastCalls).toBe(5);
 
     // Refund 1 reservation (simulating upstream LLM error)
-    const firstReservation = (succeeded[0] as PromiseFulfilledResult<Awaited<ReturnType<typeof reserveQuota>>>).value;
+    const firstReservation = (
+      succeeded[0] as PromiseFulfilledResult<Awaited<ReturnType<typeof reserveQuota>>>
+    ).value;
     await releaseQuota(firstReservation);
 
     usage = await getDailyUsage(uid, dateKey);
     expect(usage.totalCalls).toBe(4);
     expect(usage.fastCalls).toBe(4);
+  });
+
+  it("enforces exact per-user rate limit under 15 parallel requests", async () => {
+    const uid = `user_rl_${Date.now()}`;
+    const results = await Promise.allSettled(
+      Array.from({ length: 15 }, () =>
+        enforceUserRateLimit({
+          uid,
+          bucket: "test_checkout",
+          maxPerWindow: 6,
+          windowMs: 60_000,
+        })
+      )
+    );
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(6);
+    expect(results.filter((r) => r.status === "rejected")).toHaveLength(9);
   });
 });
 

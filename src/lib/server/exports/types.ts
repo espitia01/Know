@@ -26,6 +26,7 @@ export interface ExportFigureAnalysis {
   label: string;
   page: number;
   caption: string;
+  imageDataUri?: string;
   takeaway?: string;
   visionSummary?: string;
   variables?: string[];
@@ -51,18 +52,22 @@ export function blocksToPlainText(blocks: ContentBlock[] | undefined): string {
   return blocks
     .map((b) => {
       switch (b.type) {
-        case "prose":
         case "heading":
-        case "quote":
+          return `#### ${b.text}`;
+        case "prose":
           return b.text;
+        case "quote":
+          return `> ${b.text}`;
         case "math":
-          return b.display ? `$$${b.tex}$$` : `$${b.tex}$`;
+          return b.display ? `$$\n${b.tex}\n$$` : `$${b.tex}$`;
         case "code":
           return `\`\`\`${b.language}\n${b.code}\n\`\`\``;
         case "list":
-          return b.items.map((item) => `- ${item}`).join("\n");
+          return b.items
+            .map((item, i) => (b.ordered ? `${i + 1}. ${item}` : `- ${item}`))
+            .join("\n");
         case "callout":
-          return `[${b.title}] ${b.text}`;
+          return `> **${b.title}:** ${b.text}`;
         case "citation":
           return `[${b.label}]`;
       }

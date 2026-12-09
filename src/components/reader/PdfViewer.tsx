@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Highlighter,
+  List,
   Maximize,
   Sparkles,
   Trash2,
@@ -14,6 +15,13 @@ import {
 } from "lucide-react";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { FEATURE_TOOLTIPS } from "@/lib/tooltips";
+
+export interface PdfOutlineItem {
+  id: string;
+  label: string;
+  page: number;
+  level?: number;
+}
 
 export interface PdfHighlightRegion {
   pageNum: number;
@@ -43,6 +51,7 @@ export interface PdfTextSelectionPayload {
 interface PdfViewerProps {
   pdfUrl: string;
   targetPage?: number | null;
+  outline?: PdfOutlineItem[];
   highlights: PersistedHighlight[];
   onPageChange?: (page: number) => void;
   onTextSelected: (selection: PdfTextSelectionPayload) => void;
@@ -322,6 +331,7 @@ function PdfPageItem({
 export function PdfViewer({
   pdfUrl,
   targetPage,
+  outline = [],
   highlights,
   onPageChange,
   onTextSelected,
@@ -330,9 +340,13 @@ export function PdfViewer({
   onReopenHighlight,
 }: PdfViewerProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const outlineRef = useRef<HTMLDivElement>(null);
   const [pdf, setPdf] = useState<PdfDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
+  const [editingPage, setEditingPage] = useState(false);
+  const [pageDraft, setPageDraft] = useState("");
+  const [outlineOpen, setOutlineOpen] = useState(false);
   const [defaultPageSize, setDefaultPageSize] = useState({ width: 612, height: 792 });
   const [scale, setScale] = useState(BASELINE_SCALE);
   const [loading, setLoading] = useState(true);
@@ -341,6 +355,24 @@ export function PdfViewer({
     hl: PersistedHighlight;
     anchor: { x: number; y: number };
   } | null>(null);
+
+  useEffect(() => {
+    if (!outlineOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (outlineRef.current && !outlineRef.current.contains(e.target as Node)) {
+        setOutlineOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOutlineOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [outlineOpen]);
 
   // Load PDF document once per URL
   useEffect(() => {
@@ -530,6 +562,51 @@ export function PdfViewer({
       {/* Calm, minimal PDF utility strip */}
       <div className="flex h-10 shrink-0 items-center justify-between border-b border-border/50 bg-background/95 px-4 text-[12px] backdrop-blur-sm">
         <div className="flex items-center gap-1">
+          {outline.length > 1 && (
+            <div ref={outlineRef} className="relative mr-1">
+              <Tooltip content="Sections outline">
+                <button
+                  type="button"
+                  onClick={() => setOutlineOpen((v) => !v)}
+                  aria-label="Paper outline"
+                  aria-expanded={outlineOpen}
+                  className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                    outlineOpen
+                      ? "bg-accent text-foreground"
+                      : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                  }`}
+                >
+                  <List className="h-3.5 w-3.5" aria-hidden />
+                </button>
+              </Tooltip>
+              {outlineOpen && (
+                <div className="absolute left-0 top-full z-50 mt-1.5 max-h-80 w-72 overflow-y-auto rounded-xl border border-border/70 bg-popover p-2 text-popover-foreground shadow-[var(--shadow-lg)]">
+                  <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                    Paper Outline
+                  </p>
+                  <div className="space-y-0.5">
+                    {outline.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setOutlineOpen(false);
+                          scrollToPage(item.page);
+                        }}
+                        style={{ paddingLeft: `${Math.min(28, 8 + ((item.level ?? 2) - 1) * 8)}px` }}
+                        className="flex w-full items-center justify-between gap-2 rounded-md py-1.5 pr-2 text-left text-[11.5px] text-foreground/90 transition-colors hover:bg-accent"
+                      >
+                        <span className="truncate">{item.label}</span>
+                        <span className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+                          p.{item.page}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           <Tooltip content={FEATURE_TOOLTIPS["Previous page"]}>
             <button
               type="button"
@@ -541,9 +618,43 @@ export function PdfViewer({
               <ChevronLeft className="h-3.5 w-3.5" aria-hidden />
             </button>
           </Tooltip>
-          <span className="min-w-[4.5rem] text-center font-mono text-[11.5px] tabular-nums text-muted-foreground">
-            {currentPage} / {numPages || "–"}
-          </span>
+          {editingPage ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const parsed = parseInt(pageDraft, 10);
+                setEditingPage(false);
+                if (!Number.isNaN(parsed)) scrollToPage(parsed);
+              }}
+              className="inline-flex items-center gap-1"
+            >
+              <input
+                autoFocus
+                type="number"
+                min={1}
+                max={Math.max(1, numPages)}
+                value={pageDraft}
+                onChange={(e) => setPageDraft(e.target.value)}
+                onBlur={() => setEditingPage(false)}
+                className="h-6 w-12 rounded border border-border-strong bg-background px-1 text-center font-mono text-[11.5px] tabular-nums outline-none"
+              />
+              <span className="font-mono text-[11.5px] tabular-nums text-muted-foreground">
+                / {numPages || "–"}
+              </span>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setPageDraft(String(currentPage));
+                setEditingPage(true);
+              }}
+              title="Click to jump to page"
+              className="min-w-[4.5rem] rounded-md px-1.5 py-0.5 text-center font-mono text-[11.5px] tabular-nums text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              {currentPage} / {numPages || "–"}
+            </button>
+          )}
           <Tooltip content={FEATURE_TOOLTIPS["Next page"]}>
             <button
               type="button"
